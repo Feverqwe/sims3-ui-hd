@@ -1,0 +1,133 @@
+package setup
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestInstallConfigureAndRemovePreservesOtherMods(t *testing.T) {
+	temp := func() string {
+		dir, err := resolvedDirectory(t.TempDir(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	game, profile, build := temp(), temp(), temp()
+	write := func(root, name, value string) {
+		t.Helper()
+		target := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte(value), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(root, name, value string) {
+		t.Helper()
+		got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+		if err != nil || string(got) != value {
+			t.Fatalf("%s = %q, %v; want %q", name, got, err, value)
+		}
+	}
+	const archive = "Thumbnails/AllThumbnails.package"
+	const packageName = "Overrides/HD.package"
+	const cfg = "Mods/Resource.cfg"
+	const existingCfg = "Priority 500\r\nPackedFile User/Other.package"
+	const foreign = "Mods/User/Other.package"
+	exeSHA := dataDigest([]byte("stock exe"))
+	stock := func(name string, expected string) artifact {
+		return artifact{Path: name, Source: name, SHA: dataDigest([]byte("hd " + name)), Original: dataDigest([]byte(expected))}
+	}
+	for name, content := range map[string]string{gameEXE: "stock exe", archive: "stock thumbnails"} {
+		write(game, name, content)
+		write(build, name, "hd "+name)
+	}
+	write(profile, cfg, existingCfg)
+	write(profile, foreign, "other mod")
+	write(build, packageName, "hd "+packageName)
+	overlay := stock(packageName, "")
+	overlay.Priority = 1080
+	next := installation{Profile: profile, Options: defaultComponents,
+		Files: manifest{Exe: stock(gameEXE, "stock exe"), Archives: []artifact{stock(archive, "stock thumbnails")}, Packages: []artifact{overlay}}}
+	run := func(before installation, hash string, after installation, remove bool) installation {
+		t.Helper()
+		plan, obsolete, err := reconcile(game, profile, build, hash, before, after, remove)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := publish(context.Background(), plan, func(event) {}, func() {}); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range obsolete {
+			if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+		}
+		state, _, err := loadInstallation(game, profile, exeSHA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+
+	prior := run(installation{}, "", next, false)
+	check(game, archive, "hd "+archive)
+	check(game, stateFolder+"/originals/"+archive, "stock thumbnails")
+	check(profile, foreign, "other mod")
+	cfgData, err := os.ReadFile(filepath.Join(profile, filepath.FromSlash(cfg)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An unrelated mod is added after setup. Both transitions must preserve it.
+	const added = "Priority 700\r\nPackedFile User/Another.package\r\n"
+	write(profile, cfg, string(cfgData)+added)
+	_, priorHash, err := loadInstallation(game, profile, exeSHA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(build, "fps.exe", "fps only")
+	changed := installation{Profile: profile, Options: components{FPS: true}, OriginalConfig: prior.OriginalConfig,
+		Files: manifest{Exe: artifact{Source: "fps.exe", SHA: dataDigest([]byte("fps only")), Original: exeSHA}}}
+	prior = run(prior, priorHash, changed, false)
+	check(game, gameEXE, "fps only")
+	check(game, archive, "stock thumbnails")
+	check(profile, cfg, existingCfg+"\r\n"+added)
+	if _, err := os.Stat(filepath.Join(profile, "Mods", "Sims3UIHD", "Overrides", "HD.package")); !os.IsNotExist(err) {
+		t.Fatalf("old HD package still present: %v", err)
+	}
+	_, priorHash, err = loadInstallation(game, profile, exeSHA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(prior, priorHash, installation{}, true)
+	check(game, gameEXE, "stock exe")
+	check(profile, cfg, existingCfg+"\r\n"+added)
+	check(profile, foreign, "other mod")
+}
+
+func TestPublishRestoresFilesAfterAnApplyFailure(t *testing.T) {
+	root := t.TempDir()
+	first, second, existing := filepath.Join(root, "first"), filepath.Join(root, "second"), filepath.Join(root, "existing")
+	for _, name := range []string{first, second, existing} {
+		if err := os.WriteFile(name, []byte("original"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	item := func(target string) transfer {
+		return transfer{target: target, expected: dataDigest([]byte("original")), sha: dataDigest([]byte("new")), data: []byte("new")}
+	}
+	b := item(second)
+	b.preserve = existing
+	if err := publish(context.Background(), plan{transfers: []transfer{item(first), b}}, func(event) {}, func() {}); err == nil {
+		t.Fatal("expected the second write to fail")
+	}
+	for _, name := range []string{first, second, existing} {
+		if err := sameFile(name, dataDigest([]byte("original"))); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

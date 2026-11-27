@@ -1,0 +1,17 @@
+# The Sims 3 UI HD Setup
+
+The portable Windows Setup uses `Sims3UIHDCache` beside `Sims3UIHD-Setup.exe` by default. Select another **Texture cache** folder to reuse an existing one.
+
+Close the game and launcher, then click **Install**. Setup detects the Steam game and Documents folders. Use **Advanced options** to change the paths or select components. Setup builds the mod from the selected Steam installation and detects which add-ons are installed. With a complete texture cache, Setup builds offline without Python or the model. Preparing missing model textures downloads portable Python, its image-processing dependencies, and IllustrationJaNai. Generating those textures requires a CUDA-capable NVIDIA GPU.
+
+The interface and thumbnails each have a separate ×2 option. The high-resolution memory fix, No Store, offline mode, intro skipping, 120 FPS cap, and random loading themes and tips can be enabled independently.
+
+**Use Direct3D 12 via D3D9On12 (experimental)** enables the Windows graphics translation layer for The Sims 3. It is off by default. Move any existing game-local `d3d9.dll` wrapper out of `Game/Bin` before enabling it. To switch back, clear the option in **Configure**, or use **Remove mod** if it is the only installed option.
+
+Reopen Setup and select **Configure** to change the components. **More actions → Remove mod** restores the saved originals and keeps cached textures and other mods. Setup keeps original copies of the game files it replaces, so enabling the interface can require additional disk space.
+
+Use **More actions → Export cache** to save a ZIP of the selected texture cache. Use **More actions → Import cache** to fill missing entries in another cache from that ZIP. The archive contains only texture files. Import keeps existing cache entries.
+
+Setup preserves other entries in `Mods/Resource.cfg` and applies archive replacements only for installed products with matching stock files. If you previously installed UI HD by hand, remove those UI HD packages before using Setup and use Steam's file verification to restore modified game archives and the original executable.
+
+See the [development guide](../docs/development.md#build-setup-on-windows) to build Setup from source.

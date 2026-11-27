@@ -1,0 +1,81 @@
+package setup
+
+import (
+	"encoding/json"
+	"flag"
+	"strconv"
+	"strings"
+)
+
+type components struct {
+	UI         bool `json:"ui"`
+	Thumbnails bool `json:"thumbnails"`
+	Fix4K      bool `json:"fix-4k"`
+	D3D9On12   bool `json:"d3d9on12"`
+	NoStore    bool `json:"no-store"`
+	Offline    bool `json:"offline"`
+	Intro      bool `json:"skip-intro"`
+	FPS        bool `json:"frame-cap"`
+	Loading    bool `json:"random-loading"`
+}
+
+var defaultComponents = components{UI: true, Thumbnails: true, Fix4K: true, Intro: true, FPS: true, Loading: true}
+
+func (c *components) UnmarshalJSON(data []byte) error {
+	type options components
+	var decoded struct {
+		options
+		Thumbnails *bool `json:"thumbnails"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*c = components(decoded.options)
+	// Receipts written before the split used UI for both options.
+	c.Thumbnails = c.UI
+	if decoded.Thumbnails != nil {
+		c.Thumbnails = *decoded.Thumbnails
+	}
+	return nil
+}
+
+func (c *components) flags(flags *flag.FlagSet) {
+	flags.BoolVar(&c.UI, "ui", c.UI, "double the interface")
+	flags.BoolVar(&c.Thumbnails, "thumbnails", c.Thumbnails, "double thumbnails")
+	flags.BoolVar(&c.Fix4K, "fix-4k", c.Fix4K, "fix EAGimex memory leaks")
+	flags.BoolVar(&c.D3D9On12, "d3d9on12", c.D3D9On12, "use the Windows Direct3D 9 on Direct3D 12 runtime")
+	flags.BoolVar(&c.NoStore, "no-store", c.NoStore, "disable the in-game Store")
+	flags.BoolVar(&c.Offline, "offline", c.Offline, "disable the game's WinINet sessions")
+	flags.BoolVar(&c.Intro, "skip-intro", c.Intro, "skip intro movies")
+	flags.BoolVar(&c.FPS, "frame-cap", c.FPS, "limit the game to 120 FPS")
+	flags.BoolVar(&c.Loading, "random-loading", c.Loading, "randomize loading themes and tips")
+}
+
+func (c components) nativeArgs() []string {
+	value := strconv.FormatBool
+	return []string{"-ui=" + value(c.UI), "-thumbnails=" + value(c.Thumbnails), "-fix-4k=" + value(c.Fix4K), "-offline=" + value(c.Offline),
+		"-skip-intro=" + value(c.Intro), "-frame-cap=" + value(c.FPS), "-random-loading=" + value(c.Loading),
+		"-d3d9on12=" + value(c.D3D9On12)}
+}
+
+type setupSettings struct {
+	Options components `json:"options"`
+}
+
+func (c components) flagValues() []string {
+	return append(c.nativeArgs(), "-no-store="+strconv.FormatBool(c.NoStore))
+}
+
+func applyUnspecifiedOptions(flags *flag.FlagSet, baseline components) error {
+	passed := make(map[string]bool)
+	flags.Visit(func(value *flag.Flag) { passed[value.Name] = true })
+	for _, value := range baseline.flagValues() {
+		name, setting, _ := strings.Cut(strings.TrimPrefix(value, "-"), "=")
+		if !passed[name] {
+			if err := flags.Set(name, setting); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

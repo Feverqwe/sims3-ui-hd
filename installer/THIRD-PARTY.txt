@@ -1,0 +1,12 @@
+The setup window and Windows launcher are adapted from SimCity 4 UHD.
+https://github.com/Feverqwe/simcity4-hd
+
+The portable Windows bundle uses Qt under the GNU Lesser General Public License,
+version 3. The Qt DLLs remain separately replaceable after extraction.
+https://www.qt.io/development/open-source-lgpl-obligations
+https://www.gnu.org/licenses/lgpl-3.0.html
+
+To use compatible replacement Qt libraries, extract the runtime to a new
+directory with "Sims3UIHD-Setup.exe --extract-to DIRECTORY". Replace the
+libraries in the extracted qt folder, then run
+"Sims3UIHD-Setup.exe --runtime DIRECTORY".

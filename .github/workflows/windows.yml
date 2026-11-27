@@ -1,0 +1,75 @@
+name: Release builds
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check Go sources
+        shell: pwsh
+        run: |
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test ./...
+      - name: Prepare Qt and MinGW
+        shell: pwsh
+        run: ./installer/ci-qt.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'qt-kit')
+      - name: Build and verify the portable installer
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+        run: |
+          $qt = Join-Path $env:RUNNER_TEMP 'qt-kit'
+          $env:Path = "$(Join-Path $qt 'bin');$(Join-Path $qt 'Tools/mingw1310_64/bin');$env:Path"
+          ./installer/ci-build.ps1 -Version $env:BUILD_VERSION -QtRoot $qt -Output dist/Sims3UIHD-Setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sims3-ui-hd-windows-installer
+          path: |
+            dist/Sims3UIHD-Setup.exe
+            dist/Sims3UIHD-Setup.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push'
+    needs: installer
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sims3-ui-hd-windows-installer
+          path: release
+      - name: Create draft release with verified installer
+        working-directory: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum --check Sims3UIHD-Setup.exe.sha256
+          flags=(--draft --verify-tag --generate-notes)
+          if [[ "${RELEASE_TAG%%+*}" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$RELEASE_TAG" "${flags[@]}" \
+            Sims3UIHD-Setup.exe Sims3UIHD-Setup.exe.sha256

@@ -1,0 +1,212 @@
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/binary"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+)
+
+//go:embed installer/native-profile.patch.gz
+var nativeProfilePatch []byte
+
+//go:embed installer/native-extras.patch.gz
+var nativeExtrasPatch []byte
+
+const (
+	nativePatchMagic   = "S3HD\x00\x00\x00\x01"
+	nativePatchHeadLen = 8 + 2*sha256.Size + 8
+)
+
+func applyNativeProfile(stock, delta []byte) ([]byte, error) {
+	if executableHash(stock) != originalEXEHash {
+		return nil, fmt.Errorf("expected the original Steam 1.67 TS3W.exe")
+	}
+	patch, err := gzip.NewReader(bytes.NewReader(delta))
+	if err != nil {
+		return nil, err
+	}
+	defer patch.Close()
+	header := make([]byte, nativePatchHeadLen)
+	if _, err := io.ReadFull(patch, header); err != nil {
+		return nil, err
+	}
+	digest := sha256.Sum256(stock)
+	if string(header[:8]) != nativePatchMagic || !bytes.Equal(header[8:40], digest[:]) {
+		return nil, fmt.Errorf("the native profile patch targets a different executable")
+	}
+	order := binary.LittleEndian
+	size, ranges := int(order.Uint32(header[72:])), int(order.Uint32(header[76:]))
+	if size < len(stock) || size-len(stock) > 4<<20 || ranges > size {
+		return nil, fmt.Errorf("invalid native profile patch size")
+	}
+	result := make([]byte, size)
+	copy(result, stock)
+	var rangeHeader [8]byte
+	end := 0
+	for range ranges {
+		if _, err := io.ReadFull(patch, rangeHeader[:]); err != nil {
+			return nil, err
+		}
+		start, length := int(order.Uint32(rangeHeader[:])), int(order.Uint32(rangeHeader[4:]))
+		if start < end || length == 0 || start > len(result) || length > len(result)-start {
+			return nil, fmt.Errorf("invalid native profile patch range")
+		}
+		end = start + length
+		if _, err := io.ReadFull(patch, result[start:end]); err != nil {
+			return nil, err
+		}
+	}
+	digest = sha256.Sum256(result)
+	if read, err := patch.Read(rangeHeader[:1]); read != 0 || err != io.EOF || !bytes.Equal(header[40:72], digest[:]) {
+		return nil, fmt.Errorf("the native profile output failed verification")
+	}
+	return result, nil
+}
+
+type nativeOptions struct {
+	ui, thumbnails, fix4k, offline, intro, fps, loading bool
+	d3d9On12                                            bool
+}
+
+// These call sites select physical thumbnail dimensions and keep the original
+// logical geometry. The CAS portrait draw hook belongs to the marked UI layouts.
+var thumbnailNativeEdits = [...]struct{ address, size int }{
+	{0xd5c89f, 5}, {0xd5e1ca, 5}, {0xd5c9bd, 5}, {0xd63db0, 5}, // Generation and archive upload.
+	{0x446098, 6}, {0x4460c7, 5}, {0x77ff52, 5}, // Embedded world previews.
+	{0x9dd22d, 24},                // Memory photos.
+	{0xb38e2c, 10}, {0xb381ee, 6}, // Material previews.
+}
+
+func copyNativeEdit(target, source []byte, address, size int) {
+	offset := address - imageBase
+	copy(target[offset:offset+size], source[offset:offset+size])
+}
+
+func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
+	if executableHash(stock) != originalEXEHash {
+		return nil, fmt.Errorf("expected the original Steam 1.67 TS3W.exe")
+	}
+	image := bytes.Clone(stock)
+	var err error
+	switch {
+	case enabled.ui || enabled.thumbnails:
+		image, err = applyNativeProfile(stock, nativeProfilePatch)
+	case enabled.fps || enabled.loading:
+		image, err = applyNativeProfile(stock, nativeExtrasPatch)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if enabled.thumbnails && !enabled.ui {
+		// Keep the mapped code sections and start the stock code/data from the
+		// original image. Activate only the requested hooks from the full patch.
+		full := image
+		image = bytes.Clone(full)
+		pe := int(binary.LittleEndian.Uint32(stock[0x3c:]))
+		headers := int(binary.LittleEndian.Uint32(stock[pe+24+60:]))
+		copy(image[headers:len(stock)], stock[headers:])
+		for _, edit := range thumbnailNativeEdits {
+			copyNativeEdit(image, full, edit.address, edit.size)
+		}
+		if enabled.fps {
+			copyNativeEdit(image, full, 0x611725, 5)
+		}
+		if enabled.loading {
+			copyNativeEdit(image, full, 0xec8a2b, 5)
+			copyNativeEdit(image, full, 0xec8e5d, 5)
+			copyNativeEdit(image, full, 0xec85e9, 7)
+			copyNativeEdit(image, full, 0xec8ab2, 5)
+		}
+	}
+	if enabled.ui && !enabled.thumbnails {
+		for _, edit := range thumbnailNativeEdits {
+			copyNativeEdit(image, stock, edit.address, edit.size)
+		}
+	}
+	restore := func(address, size int) {
+		copyNativeEdit(image, stock, address, size)
+	}
+	if !enabled.fix4k && enabled.ui {
+		for _, hook := range cleanupHooks {
+			restore(hook.address, len(hook.original)/2)
+		}
+		restore(cleanupAddress, len(cleanupCode)/2)
+	}
+	if enabled.fix4k && !enabled.ui {
+		if err := applyEAGimex(image); err != nil {
+			return nil, err
+		}
+	}
+	for _, option := range []struct {
+		enabled bool
+		edits   []startupEdit
+	}{
+		{enabled.offline, offlineEdits},
+		{enabled.intro, introEdits},
+	} {
+		if option.enabled {
+			applyStartupEdits(image, option.edits)
+		} else {
+			for _, edit := range option.edits {
+				restore(edit.address, len(edit.before))
+			}
+		}
+	}
+	if !enabled.fps {
+		restore(0x611725, 5)
+	}
+	if !enabled.loading {
+		restore(0xec8a2b, 5)
+		restore(0xec8e5d, 5)
+		restore(0xec85e9, 7)
+		restore(0xec8ab2, 5)
+	}
+	if enabled.d3d9On12 {
+		return patchD3D9On12(image)
+	}
+	return image, nil
+}
+
+func runBuildNativeProfile(args []string) error {
+	flags := flag.NewFlagSet("build-native-profile", flag.ContinueOnError)
+	input := flags.String("input", "", "original Steam 1.67 TS3W.exe")
+	output := flags.String("output", "", "new executable for the selected components")
+	ui := flags.Bool("ui", true, "double the interface")
+	thumbnails := flags.Bool("thumbnails", true, "double thumbnails")
+	fix4k := flags.Bool("fix-4k", true, "fix EAGimex memory leaks")
+	d3d9On12 := flags.Bool("d3d9on12", false, "use the Windows Direct3D 9 on Direct3D 12 runtime")
+	offline := flags.Bool("offline", true, "disable network sessions")
+	intro := flags.Bool("skip-intro", true, "skip intro movies")
+	fps := flags.Bool("frame-cap", true, "limit presentation to 120 FPS")
+	loading := flags.Bool("random-loading", true, "randomize the startup theme and tips")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *input == "" || *output == "" || flags.NArg() != 0 {
+		return fmt.Errorf("build-native-profile requires -input and -output")
+	}
+	stock, err := os.ReadFile(*input)
+	if err != nil {
+		return err
+	}
+	thumbnailsSet := false
+	flags.Visit(func(value *flag.Flag) { thumbnailsSet = thumbnailsSet || value.Name == "thumbnails" })
+	if !thumbnailsSet {
+		*thumbnails = *ui
+	}
+	image, err := buildNativeOptions(stock, nativeOptions{
+		ui: *ui, thumbnails: *thumbnails, fix4k: *fix4k, offline: *offline,
+		intro: *intro, fps: *fps, loading: *loading,
+		d3d9On12: *d3d9On12,
+	})
+	if err != nil {
+		return err
+	}
+	return writeNewFile(*output, image)
+}

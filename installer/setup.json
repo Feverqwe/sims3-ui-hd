@@ -1,0 +1,90 @@
+{
+  "product": "The Sims 3 UI HD",
+  "backendArgs": [
+    "setup"
+  ],
+  "readyText": "Checking the Steam installation and UI HD cache.",
+  "installedText": "The Sims 3 UI HD is installed. Start the game through Steam.",
+  "completionUrl": "steam://run/47890",
+  "completionAction": "Play",
+  "textureArchives": true,
+  "pausingText": "Finishing the current safe step\u2026",
+  "pausedText": "Installation paused. You can try again from the start.",
+  "paths": [
+    {
+      "id": "game",
+      "label": "Steam game folder",
+      "browse": "Select The Sims 3",
+      "inspectOnChange": true,
+      "required": true
+    },
+    {
+      "id": "cache",
+      "label": "Texture cache",
+      "browse": "Select the Sims 3 UI HD cache",
+      "default": "${SETUP_EXE_DIR}/Sims3UIHDCache",
+      "inspectOnChange": true,
+      "required": true
+    },
+    {
+      "id": "profile",
+      "label": "The Sims 3 Documents folder",
+      "browse": "Select the Sims 3 profile",
+      "inspectOnChange": true,
+      "required": true
+    }
+  ],
+  "reconfigure": true,
+  "options": [
+    {
+      "id": "ui",
+      "label": "Upscale the interface (\u00d72)",
+      "default": true,
+      "group": "Interface"
+    },
+    {
+      "id": "thumbnails",
+      "label": "Upscale thumbnails (\u00d72)",
+      "default": true
+    },
+    {
+      "id": "no-store",
+      "label": "Disable the in-game Store",
+      "default": false,
+      "group": "Game fixes"
+    },
+    {
+      "id": "fix-4k",
+      "label": "Fix memory leaks at high resolutions",
+      "default": true
+    },
+    {
+      "id": "d3d9on12",
+      "label": "Use Direct3D 12 via D3D9On12 (experimental)",
+      "default": false
+    },
+    {
+      "id": "offline",
+      "label": "Use offline mode",
+      "default": false,
+      "group": "Game launch"
+    },
+    {
+      "id": "skip-intro",
+      "label": "Skip intro movies",
+      "default": true
+    },
+    {
+      "id": "frame-cap",
+      "label": "Limit the game to 120 FPS",
+      "default": true
+    },
+    {
+      "id": "random-loading",
+      "label": "Randomize the loading screen and tips",
+      "default": true
+    }
+  ],
+  "artwork": "screenshot.jpg",
+  "icon": "setup.ico"
+}
