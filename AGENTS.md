@@ -22,4 +22,4 @@ Use the [development guide](docs/development.md) for Windows builds, releases an
 
 - Reuse the existing WSL runner checkout, branch, build paths and caches. Use purpose-specific directories under `work/`, keep the portable installer at `work/Sims3UIHD-Setup.exe`, and share its sibling `work/Sims3UIHDCache` with offline upscale jobs.
 - Maintain one current mod build. Use temporary outputs for comparisons and remove superseded products when the build, active jobs and retained evidence no longer depend on them. Preserve reusable caches. Read stock files from the existing installation. Skip game copies, backups and previous-version migrations during development. Create commits only when explicitly requested.
-- Keep user instructions in the README. Record verification scope and gaps under `work/`. Archived experiments and previous development notes are local under `outputs/archive/`.
+- Keep user instructions in the README. Record verification scope and gaps under `work/`. When `.agent/README.md` is present, use it to find local runner notes and archived verification evidence.
