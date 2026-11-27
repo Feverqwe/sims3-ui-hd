@@ -131,3 +131,63 @@ func TestPublishRestoresFilesAfterAnApplyFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigureAndRemoveManagesOnlyTheInstalledDXVK(t *testing.T) {
+	temp := func() string {
+		dir, err := resolvedDirectory(t.TempDir(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	game, profile, build := temp(), temp(), temp()
+	target := filepath.Join(game, filepath.FromSlash(dxvkDLL))
+	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+		t.Fatal(err)
+	}
+	wrapper := func(contents string) installation {
+		t.Helper()
+		const name = "d3d9.dll"
+		if err := os.WriteFile(filepath.Join(build, name), []byte(contents), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return installation{Profile: profile, Options: components{DXVK: true},
+			Files: manifest{DXVK: &artifact{Source: name, SHA: dataDigest([]byte(contents))}}}
+	}
+	apply := func(after installation, remove bool) {
+		t.Helper()
+		before, digest, err := loadInstallation(game, profile, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		changes, _, err := reconcile(game, profile, build, digest, before, after, remove)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := publish(context.Background(), changes, func(event) {}, func() {}); err != nil {
+			t.Fatal(err)
+		}
+		expected := ""
+		if after.Files.DXVK != nil {
+			expected = after.Files.DXVK.SHA
+		}
+		if err := sameFile(target, expected); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply(wrapper("first DXVK"), false)
+	apply(wrapper("updated DXVK"), false)
+	apply(installation{Profile: profile, Options: components{D3D9On12: true}}, false)
+	apply(wrapper("updated DXVK"), false)
+	apply(installation{}, true)
+
+	if err := os.WriteFile(target, []byte("other graphics wrapper"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := reconcile(game, profile, build, "", installation{}, wrapper("DXVK"), false); err == nil {
+		t.Fatal("installing DXVK over another wrapper succeeded")
+	}
+	if err := sameFile(target, dataDigest([]byte("other graphics wrapper"))); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -457,11 +457,8 @@ func buildInterfacePackages(ctx context.Context, game, cache, output string, inp
 }
 
 func buildSelectedProfile(ctx context.Context, game, cache, output, stock string, inputs fs.FS, selected components, prior installation, report func(event)) (manifest, string, error) {
-	if selected.D3D9On12 {
-		wrapper := filepath.Join(game, "Game", "Bin", "d3d9.dll")
-		if _, err := os.Lstat(wrapper); err == nil {
-			return manifest{}, "", fmt.Errorf("move the existing %s out of Game\\Bin before enabling D3D9On12", wrapper)
-		} else if !os.IsNotExist(err) {
+	if selected.D3D9On12 || selected.DXVK || prior.Files.DXVK != nil {
+		if _, _, err := dxvkDestination(game, prior.Files.DXVK); err != nil {
 			return manifest{}, "", err
 		}
 	}
@@ -479,6 +476,12 @@ func buildSelectedProfile(ctx context.Context, game, cache, output, stock string
 	}
 	if err := verifyNativeImage(filepath.Join(output, result.Exe.Source)); err != nil {
 		return manifest{}, "", err
+	}
+	if selected.DXVK {
+		result.DXVK, err = stageDXVK(ctx, cache, output, report)
+		if err != nil {
+			return manifest{}, "", fmt.Errorf("preparing DXVK: %w", err)
+		}
 	}
 	data, err := json.Marshal(result)
 	if err != nil {

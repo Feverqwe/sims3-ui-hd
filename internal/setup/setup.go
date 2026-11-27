@@ -259,9 +259,11 @@ func Run(args []string, input io.Reader, output io.Writer, stockExe string, inpu
 	profile := flags.String("profile", "", "The Sims 3 Documents folder")
 	cache := flags.String("cache", "", "texture cache directory")
 	selected := defaultComponents
+	var renderer string
 	switch args[0] {
 	case "install", "configure", "build-profile":
 		selected.flags(flags)
+		flags.StringVar(&renderer, "renderer", "", "graphics API: d3d9, d3d12 or dxvk")
 	}
 	var baseManifest, stage *string
 	var archive *string
@@ -380,6 +382,9 @@ func Run(args []string, input io.Reader, output io.Writer, stockExe string, inpu
 		case "build-dlc":
 			err = buildDLC(ctx, *game, *cache, *baseManifest, *stage, inputs, report)
 		case "build-profile":
+			if err := selected.selectRenderer(renderer); err != nil {
+				return fail("renderer", err)
+			}
 			_, _, err = buildSelectedProfile(ctx, *game, *cache, *stage, filepath.Join(*game, filepath.FromSlash(gameEXE)), inputs, selected, installation{}, report)
 		}
 		if err != nil {
@@ -415,7 +420,7 @@ func Run(args []string, input io.Reader, output io.Writer, stockExe string, inpu
 	}
 	if args[0] == "inspect" {
 		if priorHash != "" {
-			report(event{Type: "installed", Settings: &setupSettings{prior.Options}})
+			report(event{Type: "installed", Settings: prior.Options.settings()})
 			return 0
 		}
 		if err := checkOriginalExecutable(gameRoot, stockExe); err != nil {
@@ -467,6 +472,9 @@ func Run(args []string, input io.Reader, output io.Writer, stockExe string, inpu
 		if err := applyUnspecifiedOptions(flags, prior.Options); err != nil {
 			return fail("", err)
 		}
+	}
+	if err := selected.selectRenderer(renderer); err != nil {
+		return fail("renderer", err)
 	}
 	if !removing && selected == (components{}) {
 		return fail("", errors.New("select at least one component or choose Remove mod"))
@@ -525,7 +533,7 @@ func Run(args []string, input io.Reader, output io.Writer, stockExe string, inpu
 	if removing {
 		report(event{Type: "removed"})
 	} else {
-		report(event{Type: "installed", Settings: &setupSettings{selected}})
+		report(event{Type: "installed", Settings: selected.settings()})
 	}
 	return 0
 }

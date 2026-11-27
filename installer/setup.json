@@ -59,9 +59,14 @@
       "default": true
     },
     {
-      "id": "d3d9on12",
-      "label": "Use Direct3D 12 via D3D9On12 (experimental)",
-      "default": false
+      "id": "renderer",
+      "label": "Graphics API",
+      "default": "d3d9",
+      "values": [
+        { "value": "d3d9", "label": "Direct3D 9" },
+        { "value": "d3d12", "label": "Direct3D 12 (D3D9On12)" },
+        { "value": "dxvk", "label": "Vulkan (DXVK, downloads from GitHub)" }
+      ]
     },
     {
       "id": "offline",

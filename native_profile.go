@@ -167,6 +167,12 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 		restore(0xec85e9, 7)
 		restore(0xec8ab2, 5)
 	}
+	if enabled.ui {
+		image, err = patchMinimumResolution(image)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if enabled.d3d9On12 {
 		return patchD3D9On12(image)
 	}

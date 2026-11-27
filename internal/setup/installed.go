@@ -92,6 +92,10 @@ func loadInstallation(game, profile, stockExe string) (installation, string, err
 	if state.Files.Exe.SHA != "" && state.Files.Exe.Original != stockExe {
 		return installation{}, "", errors.New("the saved original executable does not match this Steam version")
 	}
+	if wrapper := state.Files.DXVK; state.Options.DXVK != (wrapper != nil) ||
+		wrapper != nil && (!validHash(wrapper.SHA) || state.Options.D3D9On12) {
+		return installation{}, "", errors.New("the saved DXVK installation record is invalid")
+	}
 	if _, err := installFiles(state.Files); err != nil {
 		return installation{}, "", err
 	}
@@ -178,6 +182,13 @@ func reconcile(game, profile, build, priorHash string, prior, next installation,
 	}
 	var result plan
 	var obsoleteBackups []string
+	wrapper, err := planDXVK(game, build, prior.Files.DXVK, next.Files.DXVK)
+	if err != nil {
+		return plan{}, nil, err
+	}
+	if wrapper.target != "" {
+		result.transfers = append(result.transfers, wrapper)
+	}
 	for _, key := range slices.Sorted(maps.Keys(desired)) {
 		row := desired[key]
 		before, owned := old[key]
@@ -295,6 +306,9 @@ func reconcile(game, profile, build, priorHash string, prior, next installation,
 			}
 		}
 		next.Files.Exe.Source = ""
+		if next.Files.DXVK != nil {
+			next.Files.DXVK = &artifact{SHA: next.Files.DXVK.SHA}
+		}
 		data, err := json.Marshal(next)
 		if err != nil {
 			return plan{}, nil, err

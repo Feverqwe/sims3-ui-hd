@@ -6,7 +6,7 @@ Close the game and launcher, then click **Install**. Setup detects the Steam gam
 
 The interface and thumbnails each have a separate ×2 option. The high-resolution memory fix, No Store, offline mode, intro skipping, 120 FPS cap, and random loading themes and tips can be enabled independently.
 
-**Use Direct3D 12 via D3D9On12 (experimental)** enables the Windows graphics translation layer for The Sims 3. It is off by default. Move any existing game-local `d3d9.dll` wrapper out of `Game/Bin` before enabling it. To switch back, clear the option in **Configure**, or use **Remove mod** if it is the only installed option.
+**Graphics API** defaults to Direct3D 9. Choose **Direct3D 12 (D3D9On12)** to use the experimental Windows translation layer or choose **Vulkan (DXVK)** to download the latest stable DXVK release from GitHub. DXVK requires a compatible [Vulkan driver](https://github.com/doitsujin/dxvk/wiki/Driver-support). Move any manually installed `d3d9.dll` out of `Game/Bin` before selecting Direct3D 12 or DXVK. Setup removes its own DXVK DLL when you switch APIs or use **Remove mod**.
 
 Reopen Setup and select **Configure** to change the components. **More actions → Remove mod** restores the saved originals and keeps cached textures and other mods. Setup keeps original copies of the game files it replaces, so enabling the interface can require additional disk space.
 

@@ -39,6 +39,7 @@ type manifest struct {
 	Exe      artifact   `json:"exe"`
 	Packages []artifact `json:"packages"`
 	Archives []artifact `json:"contextual_archives"`
+	DXVK     *artifact  `json:"dxvk,omitempty"`
 }
 
 type transfer struct {

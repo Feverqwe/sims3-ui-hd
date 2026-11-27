@@ -3,6 +3,7 @@ package setup
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -12,6 +13,7 @@ type components struct {
 	Thumbnails bool `json:"thumbnails"`
 	Fix4K      bool `json:"fix-4k"`
 	D3D9On12   bool `json:"d3d9on12"`
+	DXVK       bool `json:"dxvk,omitempty"`
 	NoStore    bool `json:"no-store"`
 	Offline    bool `json:"offline"`
 	Intro      bool `json:"skip-intro"`
@@ -44,6 +46,7 @@ func (c *components) flags(flags *flag.FlagSet) {
 	flags.BoolVar(&c.Thumbnails, "thumbnails", c.Thumbnails, "double thumbnails")
 	flags.BoolVar(&c.Fix4K, "fix-4k", c.Fix4K, "fix EAGimex memory leaks")
 	flags.BoolVar(&c.D3D9On12, "d3d9on12", c.D3D9On12, "use the Windows Direct3D 9 on Direct3D 12 runtime")
+	flags.BoolVar(&c.DXVK, "dxvk", c.DXVK, "install the latest stable DXVK release")
 	flags.BoolVar(&c.NoStore, "no-store", c.NoStore, "disable the in-game Store")
 	flags.BoolVar(&c.Offline, "offline", c.Offline, "disable the game's WinINet sessions")
 	flags.BoolVar(&c.Intro, "skip-intro", c.Intro, "skip intro movies")
@@ -59,11 +62,38 @@ func (c components) nativeArgs() []string {
 }
 
 type setupSettings struct {
-	Options components `json:"options"`
+	Options components        `json:"options"`
+	Choices map[string]string `json:"choices"`
+}
+
+func (c components) settings() *setupSettings {
+	renderer := "d3d9"
+	switch {
+	case c.D3D9On12:
+		renderer = "d3d12"
+	case c.DXVK:
+		renderer = "dxvk"
+	}
+	return &setupSettings{Options: c, Choices: map[string]string{"renderer": renderer}}
+}
+
+func (c *components) selectRenderer(value string) error {
+	switch value {
+	case "":
+		if !c.D3D9On12 || !c.DXVK {
+			return nil
+		}
+	case "d3d9", "d3d12", "dxvk":
+		c.D3D9On12, c.DXVK = value == "d3d12", value == "dxvk"
+		return nil
+	default:
+		return fmt.Errorf("unknown renderer %q", value)
+	}
+	return fmt.Errorf("choose either Direct3D 12 or DXVK")
 }
 
 func (c components) flagValues() []string {
-	return append(c.nativeArgs(), "-no-store="+strconv.FormatBool(c.NoStore))
+	return append(c.nativeArgs(), "-no-store="+strconv.FormatBool(c.NoStore), "-dxvk="+strconv.FormatBool(c.DXVK))
 }
 
 func applyUnspecifiedOptions(flags *flag.FlagSet, baseline components) error {

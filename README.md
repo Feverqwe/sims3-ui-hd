@@ -11,7 +11,8 @@ A larger, sharper interface for playing The Sims 3 on 4K displays. Menus, text a
 - **×2 interface.** Enlarges menus, panels, text and controls, with HD artwork for icons, buttons and frames.
 - **×2 thumbnails.** Sharpens Sim portraits, catalog thumbnails and newly generated household and lot previews. Existing saves and their previews still work.
 - **4K memory fix.** Addresses a game memory leak that can cause missing textures and crashes at high resolutions.
-- **Optional tweaks.** Hide in-game Store offers, use offline mode, skip the intro movies, cap the game at 120 FPS or randomize the startup loading screen and tips. Experimental Direct3D 12 support is available through D3D9On12.
+- **Optional tweaks.** Hide in-game Store offers, use offline mode, skip the intro movies, cap the game at 120 FPS or randomize the startup loading screen and tips.
+- **Graphics API.** Use Direct3D 9, experimental Direct3D 12 via D3D9On12, or Vulkan via DXVK.
 
 ## Compatibility
 
@@ -23,7 +24,7 @@ A larger, sharper interface for playing The Sims 3 on 4K displays. Menus, text a
 2. Open Setup and confirm the detected Steam installation. Use **Advanced options** to choose components. The interface and thumbnail upgrades can be enabled independently.
 3. Select **Install**, then start the game through Steam.
 
-Generating missing HD textures requires an internet connection for the initial downloads and a CUDA-capable NVIDIA GPU. With a complete texture cache, Setup can install offline. See the [Setup guide](installer/README.md) for cache import, configuration and removal.
+Generating missing HD textures requires an internet connection for the initial downloads and a CUDA-capable NVIDIA GPU. With a complete texture cache, Setup can install offline unless you select DXVK, which checks GitHub for the latest stable release. See the [Setup guide](installer/README.md) for cache import, configuration and removal.
 
 ## Development
 
