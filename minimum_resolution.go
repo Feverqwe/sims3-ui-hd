@@ -14,7 +14,7 @@ const minimumResolutionStub = "85db781989dac1e204035678813a800700007209817a04a00
 	"5d750685db7823eb1881ff80070000720a817c2418a0050000730631ff89" +
 	"7c241831c0ba6eea5800ffe231c0bad1e95800ffe2"
 
-func patchMinimumResolution(image []byte) ([]byte, error) {
+func patchMinimumResolution(image []byte, height uint32) ([]byte, error) {
 	const site = 0x58e9c7
 	const offset = site - imageBase
 	original := []byte{0x33, 0xc0, 0x3b, 0xd8, 0x0f, 0x8d, 0x9d, 0x00, 0x00, 0x00}
@@ -24,6 +24,10 @@ func patchMinimumResolution(image []byte) ([]byte, error) {
 	stub, err := hex.DecodeString(minimumResolutionStub)
 	if err != nil {
 		return nil, err
+	}
+	// Immediate operands for the saved mode, enumerated modes and PseudoResolution.
+	for _, offset := range [...]int{23, 58, 111} {
+		binary.LittleEndian.PutUint32(stub[offset:], height)
 	}
 	image, address, _, err := appendPESection(image, stub, ".minres", 0x60000020)
 	if err != nil {

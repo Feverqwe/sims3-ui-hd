@@ -1,14 +1,21 @@
 .intel_syntax noprefix
 .text
+.ifdef UI_SCALE_150
+    .include "browser-scale-150.inc"
+.endif
 .globl browser_scrollbar_bevel
 browser_scrollbar_bevel:
     pop eax
     sub eax, 0x5e465
-    cmp DWORD PTR [eax+0x371558], 10
+    .ifdef UI_SCALE_150
+    cmp DWORD PTR [eax+0x371558], browser_scrollbar_marker
+    .else
+        cmp DWORD PTR [eax+0x371558], 10
+    .endif
     jne stock
 
     # The stock bevel is one highlight pixel, one shadow pixel and a face.
-    # Fill the same layers with two-pixel insets in the original clipped context.
+    # Fill the same layers in the original clipped context.
     push ebp
     mov ebp, esp
     push ebx
@@ -31,9 +38,15 @@ browser_scrollbar_bevel:
     mov DWORD PTR [esp+20], 1
     mov DWORD PTR [esp+16], 0xffc0c0c0
     call fill
+    .ifdef UI_SCALE_150
+        mov edx, 2
+    .endif
     call inset
     mov DWORD PTR [esp+16], 0xff808080
     call fill
+    .ifdef UI_SCALE_150
+        mov edx, 1
+    .endif
     call inset
     mov DWORD PTR [esp+16], 0xffa0a0a0
     call fill
@@ -49,10 +62,18 @@ browser_scrollbar_bevel:
     ret 16
 
 inset:
-    add DWORD PTR [esp+4], 2
-    add DWORD PTR [esp+8], 2
-    sub DWORD PTR [esp+12], 4
-    sub DWORD PTR [esp+16], 4
+    .ifdef UI_SCALE_150
+        add [esp+4], edx
+        add [esp+8], edx
+        add edx, edx
+        sub [esp+12], edx
+        sub [esp+16], edx
+    .else
+        add DWORD PTR [esp+4], 2
+        add DWORD PTR [esp+8], 2
+        sub DWORD PTR [esp+12], 4
+        sub DWORD PTR [esp+16], 4
+    .endif
     ret
 
 fill:

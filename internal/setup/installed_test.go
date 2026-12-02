@@ -89,6 +89,30 @@ func TestInstallConfigureAndRemovePreservesOtherMods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	write(build, packageName, "scaled "+packageName)
+	scaled := prior
+	scaled.Options.UIScale = "1.5"
+	scaledOverlay := overlay
+	scaledOverlay.SHA = dataDigest([]byte("scaled " + packageName))
+	scaled.Files.Packages = []artifact{scaledOverlay}
+	prior = run(prior, priorHash, scaled, false)
+	check(profile, "Mods/Sims3UIHD/"+packageName, "scaled "+packageName)
+	check(profile, cfg, string(cfgData)+added)
+	_, priorHash, err = loadInstallation(game, profile, exeSHA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(build, packageName, "hd "+packageName)
+	back := prior
+	back.Options.UIScale = ""
+	back.Files.Packages = []artifact{overlay}
+	prior = run(prior, priorHash, back, false)
+	check(profile, "Mods/Sims3UIHD/"+packageName, "hd "+packageName)
+	check(profile, cfg, string(cfgData)+added)
+	_, priorHash, err = loadInstallation(game, profile, exeSHA)
+	if err != nil {
+		t.Fatal(err)
+	}
 	write(build, "fps.exe", "fps only")
 	changed := installation{Profile: profile, Options: components{FPS: true}, OriginalConfig: prior.OriginalConfig,
 		Files: manifest{Exe: artifact{Source: "fps.exe", SHA: dataDigest([]byte("fps only")), Original: exeSHA}}}

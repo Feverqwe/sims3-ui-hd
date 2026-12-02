@@ -72,7 +72,7 @@ func buildScriptResource(prefix, assembly []byte) ([]byte, error) {
 	return result, nil
 }
 
-func buildManagedPackage(source, destination string, ui, noStore bool) error {
+func buildManagedPackage(source, destination string, ui, noStore bool, scale string) error {
 	catalog, err := openLayoutSource(source)
 	if err != nil {
 		return err
@@ -117,6 +117,20 @@ func buildManagedPackage(source, destination string, ui, noStore bool) error {
 			if err != nil {
 				return fmt.Errorf("%s: %w", assembly.name, err)
 			}
+			if ui && scale == "1.5" {
+				profile := "hd-store"
+				if noStore {
+					profile = "hd-no-store"
+				}
+				geometry, err := fs.ReadFile(installerInputs, "installer/ui-scale-150/"+profile+"/"+assembly.name+".bsdiff")
+				if err != nil {
+					return err
+				}
+				dll, err = profilepatch.Apply(dll, geometry)
+				if err != nil {
+					return fmt.Errorf("%s geometry: %w", assembly.name, err)
+				}
+			}
 			rebuilt, err := buildScriptResource(prefix, dll)
 			if err != nil {
 				return err
@@ -135,14 +149,21 @@ func runManagedProfileBuild(args []string) error {
 	output := flags.String("output", "", "new managed override package")
 	ui := flags.Bool("ui", true, "apply the HD managed fixes")
 	noStore := flags.Bool("no-store", true, "disable the in-game Store")
+	scale := flags.String("ui-scale", "2", "interface scale (1.5 or 2)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if *source == "" || *output == "" || flags.NArg() != 0 {
 		return fmt.Errorf("build-managed-profile requires -input and -output")
 	}
+	if *scale != "2" && *scale != "1.5" {
+		return fmt.Errorf("unsupported interface scale %q", *scale)
+	}
+	if *scale == "1.5" && !*ui {
+		return fmt.Errorf("interface scale 1.5 requires the interface component")
+	}
 	if _, err := os.Lstat(*output); !os.IsNotExist(err) {
 		return fmt.Errorf("choose a new managed package path: %s", *output)
 	}
-	return buildManagedPackage(*source, *output, *ui, *noStore)
+	return buildManagedPackage(*source, *output, *ui, *noStore, *scale)
 }

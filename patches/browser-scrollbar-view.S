@@ -1,12 +1,28 @@
 .intel_syntax noprefix
 .text
+.ifdef UI_SCALE_150
+    .include "browser-scale-150.inc"
+.endif
+.ifdef UI_SCALE_150
+    .globl browser_scrollbar_view_150
+browser_scrollbar_view_150:
+.else
 .globl _start
 _start:
+.endif
     # The original caller has already created the view and pushed its options.
     mov eax, [esp]
-    cmp DWORD PTR [eax], 1912
+    .ifdef UI_SCALE_150
+        cmp DWORD PTR [eax], browser_width
+    .else
+        cmp DWORD PTR [eax], 1912
+    .endif
     jne open_view
-    cmp DWORD PTR [eax+4], 1200
+    .ifdef UI_SCALE_150
+        cmp DWORD PTR [eax+4], browser_height
+    .else
+        cmp DWORD PTR [eax+4], 1200
+    .endif
     jne open_view
     cmp DWORD PTR [esp+0x10], 0x9ecc7c
     jne open_view

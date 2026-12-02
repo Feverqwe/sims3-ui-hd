@@ -385,6 +385,9 @@ func Run(args []string, input io.Reader, output io.Writer, stockExe string, inpu
 			if err := selected.selectRenderer(renderer); err != nil {
 				return fail("renderer", err)
 			}
+			if err := selected.normalizeUIScale(); err != nil {
+				return fail("ui-scale", err)
+			}
 			_, _, err = buildSelectedProfile(ctx, *game, *cache, *stage, filepath.Join(*game, filepath.FromSlash(gameEXE)), inputs, selected, installation{}, report)
 		}
 		if err != nil {
@@ -475,6 +478,9 @@ func Run(args []string, input io.Reader, output io.Writer, stockExe string, inpu
 	}
 	if err := selected.selectRenderer(renderer); err != nil {
 		return fail("renderer", err)
+	}
+	if err := selected.normalizeUIScale(); err != nil {
+		return fail("ui-scale", err)
 	}
 	if !removing && selected == (components{}) {
 		return fail("", errors.New("select at least one component or choose Remove mod"))

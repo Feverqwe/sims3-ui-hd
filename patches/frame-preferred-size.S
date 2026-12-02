@@ -1,12 +1,28 @@
 .intel_syntax noprefix
 .code32
 .text
-.globl project_preferred_size
+.ifdef UI_SCALE_150
+    .include "ui-geometry-scale.inc"
+.endif
+.ifdef UI_SCALE_150
+    .ifdef PROJECT_LAYOUT
+        .set alternate_entry, 1
+    .endif
+.endif
+.ifdef alternate_entry
+    .globl scaled_project_preferred
+.else
+    .globl project_preferred_size
+.endif
 
 /* Flag for an explicitly doubled button layout. Scale the drawable
  * measurement before the original WinButton operation combines it with text.
  */
+.ifdef alternate_entry
+scaled_project_preferred:
+.else
 project_preferred_size:
+.endif
     mov edx, DWORD PTR [esi + 0x25c]
     and edx, 0xfffffff8
     .ifdef PROJECT_STOCK_SIZE
@@ -29,7 +45,11 @@ project_preferred_size:
     .endif
 preferred_scaled:
     movq xmm2, QWORD PTR [esp + 0xc]
-    addps xmm2, xmm2
+    .ifdef UI_SCALE_150
+        mulps xmm2, XMMWORD PTR [ui_geometry_scale]
+    .else
+        addps xmm2, xmm2
+    .endif
     movq QWORD PTR [esp + 0xc], xmm2
 original:
     .ifdef PREVIOUS_PREFERRED
@@ -46,7 +66,11 @@ project_layout_size:
     cmp edx, 0x60000000
     jne layout_original
     movq xmm5, QWORD PTR [esp + 0x10]
-    addps xmm5, xmm5
+    .ifdef UI_SCALE_150
+        mulps xmm5, XMMWORD PTR [ui_geometry_scale]
+    .else
+        addps xmm5, xmm5
+    .endif
     movq QWORD PTR [esp + 0x10], xmm5
 layout_original:
     jmp 0xf94fe5

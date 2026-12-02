@@ -1,6 +1,9 @@
 .intel_syntax noprefix
 .code32
 .text
+.ifdef UI_SCALE_150
+    .include "ui-geometry-scale.inc"
+.endif
 .globl button_slice_state
 .globl button_slice_scale
 
@@ -27,7 +30,11 @@ button_slice_scale:
     mov edx, [ebp+0x10]
     cmp DWORD PTR [edx+4], doubled_slice_state
     jne write_scale
-    addss xmm0, xmm0
+    .ifdef UI_SCALE_150
+        mulss xmm0, DWORD PTR [ui_geometry_scale]
+    .else
+        addss xmm0, xmm0
+    .endif
 write_scale:
     movss [eax], xmm0
     movss [eax+4], xmm0

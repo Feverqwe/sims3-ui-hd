@@ -148,6 +148,8 @@ func sameFile(path, sum string) error {
 // Keep only installer-owned entries inside Resource.cfg. The original hash
 // distinguishes an inserted separator from a later edit made by the player.
 func updateConfig(data []byte, prior, next []artifact, original string) ([]byte, error) {
+	existing := data
+	var priorBlock []byte
 	if len(prior) != 0 {
 		block, err := mergeConfig(nil, append([]artifact(nil), prior...))
 		if err != nil {
@@ -157,6 +159,7 @@ func updateConfig(data []byte, prior, next []artifact, original string) ([]byte,
 		if at < 0 || bytes.Count(data, []byte(configStart)) != 1 || bytes.Count(data, []byte(configEnd)) != 1 {
 			return nil, errors.New("Resource.cfg no longer contains the recorded Sims 3 UI HD entries")
 		}
+		priorBlock = block
 		data = append(bytes.Clone(data[:at]), data[at+len(block):]...)
 		if trimmed := bytes.TrimSuffix(data, []byte("\r\n")); dataDigest(trimmed) == original {
 			data = trimmed
@@ -168,7 +171,12 @@ func updateConfig(data []byte, prior, next []artifact, original string) ([]byte,
 	if bytes.Contains(data, []byte(configStart)) || bytes.Contains(data, []byte(configEnd)) {
 		return nil, errors.New("Resource.cfg already contains a Sims 3 UI HD installation without a receipt")
 	}
-	return mergeConfig(data, append([]artifact(nil), next...))
+	revised, err := mergeConfig(data, append([]artifact(nil), next...))
+	if err == nil && len(priorBlock) != 0 && bytes.HasSuffix(revised, priorBlock) {
+		// Keep the same entries in their original position among the user's rules.
+		return existing, nil
+	}
+	return revised, err
 }
 
 func reconcile(game, profile, build, priorHash string, prior, next installation, remove bool) (plan, []string, error) {

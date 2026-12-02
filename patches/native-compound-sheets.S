@@ -2,6 +2,9 @@
 .code32
 
 .text
+.ifdef UI_SCALE_150
+    .include "ui-geometry-scale.inc"
+.endif
 # Both WinButton callers pass the measured frame size in EDX and keep the
 # owner in ESI. Apply the authored scale to normalized sheet frames.
 .globl measure_sheet_frame
@@ -27,12 +30,24 @@ sheet_id:
     jne unchanged
     cmp DWORD PTR [ecx+0x54], 1
     jne unchanged
-    cmp DWORD PTR [ecx+0x68], 0x40000000
+    .ifdef UI_SCALE_150
+        cmp DWORD PTR [ecx+0x68], ui_scale_bits
+    .else
+        cmp DWORD PTR [ecx+0x68], 0x40000000
+    .endif
     jne unchanged
-    cmp DWORD PTR [ecx+0x6c], 0x40000000
+    .ifdef UI_SCALE_150
+        cmp DWORD PTR [ecx+0x6c], ui_scale_bits
+    .else
+        cmp DWORD PTR [ecx+0x6c], 0x40000000
+    .endif
     jne unchanged
     movq xmm0, [edx]
-    addps xmm0, xmm0
+    .ifdef UI_SCALE_150
+        mulps xmm0, XMMWORD PTR [ui_geometry_scale]
+    .else
+        addps xmm0, xmm0
+    .endif
     movq [edx], xmm0
 unchanged:
     ret

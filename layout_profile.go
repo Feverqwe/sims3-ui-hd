@@ -39,7 +39,7 @@ func layoutKey(value string) ([4]uint32, error) {
 		return [4]uint32{}, fmt.Errorf("invalid layout resource key %q", value)
 	}
 	kind, err := strconv.ParseUint(parts[0], 16, 32)
-	if err != nil || (kind != layoutResource && kind != 0x025c90a6 && kind != 0x00b2d882 && kind != 0x2f7d0008) {
+	if err != nil || (kind != layoutResource && kind != styleResource && kind != 0x00b2d882 && kind != 0x2f7d0008) {
 		return [4]uint32{}, fmt.Errorf("invalid layout resource type %q", value)
 	}
 	group, groupErr := strconv.ParseUint(parts[1], 16, 32)
@@ -83,7 +83,7 @@ func layoutDigest(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func buildLayoutLayers(game, output string, release []byte) error {
+func buildLayoutLayers(game, output string, release []byte, scale string) error {
 	bundle, err := zip.NewReader(bytes.NewReader(release), int64(len(release)))
 	if err != nil {
 		return err
@@ -136,6 +136,7 @@ func buildLayoutLayers(game, output string, release []byte) error {
 		if layoutDigest(data) != row.Stock {
 			return fmt.Errorf("stock layout %s differs in %s", row.Key, row.Source)
 		}
+		stock := data
 		if row.Patch != "" {
 			delta, err := fs.ReadFile(bundle, row.Patch)
 			if err != nil {
@@ -148,6 +149,17 @@ func buildLayoutLayers(game, output string, release []byte) error {
 		}
 		if layoutDigest(data) != row.SHA {
 			return fmt.Errorf("rebuilt layout %s differs from the verified profile", row.Key)
+		}
+		if scale == "1.5" {
+			switch key[0] {
+			case layoutResource:
+				data, err = scaleLayoutGeometry(key, stock, data)
+				if err != nil {
+					return fmt.Errorf("scaling layout %s: %w", row.Key, err)
+				}
+			case styleResource:
+				data = scaleTextStyle(data)
+			}
 		}
 		groups[row.Priority] = append(groups[row.Priority], uiResource{key: key, data: data})
 	}
@@ -190,7 +202,7 @@ func buildLayoutLayers(game, output string, release []byte) error {
 	if err := writeNewFile(filepath.Join(output, "manifest.json"), serialized); err != nil {
 		return err
 	}
-	fmt.Printf("Built %d verified layout resources at %d priorities\n", len(rows), len(groups))
+	fmt.Printf("Built %d layout resources for scale %s at %d priorities\n", len(rows), scale, len(groups))
 	return nil
 }
 
@@ -198,11 +210,15 @@ func runBuildLayoutProfile(args []string) error {
 	flags := flag.NewFlagSet("build-layout-profile", flag.ContinueOnError)
 	game := flags.String("game", "", "stock Steam installation")
 	output := flags.String("output", "", "new layout staging directory")
+	scale := flags.String("ui-scale", "2", "interface scale (1.5 or 2)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if *game == "" || *output == "" || flags.NArg() != 0 {
 		return fmt.Errorf("build-layout-profile requires -game and -output")
+	}
+	if *scale != "2" && *scale != "1.5" {
+		return fmt.Errorf("unsupported interface scale %q", *scale)
 	}
 	release, err := installerInputs.ReadFile("installer/layout-profile.zip")
 	if err != nil {
@@ -212,5 +228,5 @@ func runBuildLayoutProfile(args []string) error {
 	if err != nil {
 		return err
 	}
-	return buildLayoutLayers(*game, stage, release)
+	return buildLayoutLayers(*game, stage, release, *scale)
 }

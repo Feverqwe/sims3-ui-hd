@@ -352,7 +352,7 @@ func buildBaseWithOptions(ctx context.Context, game, cache, output, stock, origi
 		result.Packages = append(result.Packages, managed)
 	}
 	if selected.UI {
-		packages, err := buildInterfacePackages(ctx, game, cache, output, inputs, report)
+		packages, err := buildInterfacePackages(ctx, game, cache, output, inputs, selected, report)
 		if err != nil {
 			return err
 		}
@@ -394,13 +394,21 @@ func buildBaseWithOptions(ctx context.Context, game, cache, output, stock, origi
 	return os.WriteFile(filepath.Join(output, "manifest.json"), data, 0644)
 }
 
-func buildInterfacePackages(ctx context.Context, game, cache, output string, inputs fs.FS, report func(event)) ([]artifact, error) {
+func buildLayoutPackages(ctx context.Context, game, output string, selected components, report func(event)) ([]artifact, error) {
 	layout := filepath.Join(output, "layouts")
 	report(event{Type: "step", Text: "Building the UI layouts and atlas maps"})
-	if err := buildExecutable(ctx, "build-layout-profile", "-game", game, "-output", layout); err != nil {
+	if err := buildExecutable(ctx, "build-layout-profile", "-game", game, "-output", layout, "-ui-scale="+selected.interfaceScale()); err != nil {
 		return nil, fmt.Errorf("building the UI layouts: %w", err)
 	}
 	layouts, err := readBuildManifest(layout)
+	if err != nil {
+		return nil, err
+	}
+	return layouts.Packages, nil
+}
+
+func buildInterfacePackages(ctx context.Context, game, cache, output string, inputs fs.FS, selected components, report func(event)) ([]artifact, error) {
+	layouts, err := buildLayoutPackages(ctx, game, output, selected, report)
 	if err != nil {
 		return nil, err
 	}
@@ -449,7 +457,7 @@ func buildInterfacePackages(ctx context.Context, game, cache, output string, inp
 	if err != nil {
 		return nil, err
 	}
-	packages := append(layouts.Packages, standalone.Packages...)
+	packages := append(layouts, standalone.Packages...)
 	packages = append(packages, artwork.Packages...)
 	packages = append(packages, atlas.Packages...)
 	packages = append(packages, masks.Packages...)
@@ -457,14 +465,15 @@ func buildInterfacePackages(ctx context.Context, game, cache, output string, inp
 }
 
 func buildSelectedProfile(ctx context.Context, game, cache, output, stock string, inputs fs.FS, selected components, prior installation, report func(event)) (manifest, string, error) {
+	var wrapperHash string
+	var err error
 	if selected.D3D9On12 || selected.DXVK || prior.Files.DXVK != nil {
-		if _, _, err := dxvkDestination(game, prior.Files.DXVK); err != nil {
+		if _, wrapperHash, err = dxvkDestination(game, prior.Files.DXVK); err != nil {
 			return manifest{}, "", err
 		}
 	}
 	var result manifest
 	var roles string
-	var err error
 	if (selected.UI || selected.Thumbnails) &&
 		(selected.UI != prior.Options.UI || selected.Thumbnails != prior.Options.Thumbnails) {
 		result, roles, err = buildHDProfile(ctx, game, cache, output, stock, inputs, selected, prior, report)
@@ -478,9 +487,16 @@ func buildSelectedProfile(ctx context.Context, game, cache, output, stock string
 		return manifest{}, "", err
 	}
 	if selected.DXVK {
-		result.DXVK, err = stageDXVK(ctx, cache, output, report)
-		if err != nil {
-			return manifest{}, "", fmt.Errorf("preparing DXVK: %w", err)
+		previous := prior.Options
+		previous.UIScale = selected.UIScale
+		if previous == selected && prior.Options.interfaceScale() != selected.interfaceScale() &&
+			prior.Files.DXVK != nil && wrapperHash == prior.Files.DXVK.SHA {
+			result.DXVK = prior.Files.DXVK
+		} else {
+			result.DXVK, err = stageDXVK(ctx, cache, output, report)
+			if err != nil {
+				return manifest{}, "", fmt.Errorf("preparing DXVK: %w", err)
+			}
 		}
 	}
 	data, err := json.Marshal(result)
@@ -521,9 +537,29 @@ func buildChangedProfile(ctx context.Context, game, output, stock string, select
 			return result, "", err
 		}
 	}
-	keepManaged := (selected.UI || selected.NoStore) &&
+	scaleChanged := selected.UI && selected.interfaceScale() != prior.Options.interfaceScale()
+	replacedLayouts := map[string]bool{}
+	if scaleChanged {
+		layouts, err := buildLayoutPackages(ctx, game, output, selected, report)
+		if err != nil {
+			return result, "", err
+		}
+		for _, row := range layouts {
+			source, err := filepath.Rel(output, row.Source)
+			if err != nil || !filepath.IsLocal(source) {
+				return result, "", fmt.Errorf("built layout escaped the staging folder: %s", row.Source)
+			}
+			row.Source = filepath.ToSlash(source)
+			result.Packages = append(result.Packages, row)
+			replacedLayouts[row.Path] = true
+		}
+	}
+	keepManaged := (selected.UI || selected.NoStore) && !scaleChanged &&
 		selected.UI == prior.Options.UI && selected.NoStore == prior.Options.NoStore
 	for _, row := range prior.Files.Packages {
+		if replacedLayouts[row.Path] {
+			continue
+		}
 		if row.Path == managedPath && keepManaged || row.Path != managedPath && (selected.UI || selected.Thumbnails) {
 			result.Packages = append(result.Packages, row)
 		}

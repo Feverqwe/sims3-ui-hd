@@ -1,5 +1,8 @@
 .intel_syntax noprefix
 .text
+.ifdef UI_SCALE_150
+    .include "browser-scale-150.inc"
+.endif
 .globl browser_scrollbar_install
 # cdecl (DLL base, VirtualProtect, FlushInstructionCache)
 browser_scrollbar_install:
@@ -17,7 +20,11 @@ browser_scrollbar_install:
     mov edi, 1
     cmp DWORD PTR [ebx+0x371558], 5
     je .Lmetrics
-    cmp DWORD PTR [ebx+0x371558], 10
+    .ifdef UI_SCALE_150
+        cmp DWORD PTR [ebx+0x371558], browser_scrollbar_marker
+    .else
+        cmp DWORD PTR [ebx+0x371558], 10
+    .endif
     jne .Lunsupported
     inc edi
 .Lmetrics:
@@ -28,7 +35,15 @@ browser_scrollbar_install:
     xor ecx, ecx
 .Lmetric:
     movzx eax, BYTE PTR [esi+ecx]
-    imul eax, edi
+    .ifdef UI_SCALE_150
+        cmp edi, 1
+        je .Lcompare_metric
+        lea eax, [eax+eax*2+1]
+        shr eax, 1
+.Lcompare_metric:
+    .else
+        imul eax, edi
+    .endif
     cmp [ebx+0x371528+ecx*4], eax
     jne .Lunsupported
     inc ecx
@@ -117,7 +132,14 @@ browser_scrollbar_install:
 
     xor ecx, ecx
 .Lscale:
-    shl DWORD PTR [ebx+0x371528+ecx*4], 1
+    .ifdef UI_SCALE_150
+        mov eax, [ebx+0x371528+ecx*4]
+        lea eax, [eax+eax*2+1]
+        shr eax, 1
+        mov [ebx+0x371528+ecx*4], eax
+    .else
+        shl DWORD PTR [ebx+0x371528+ecx*4], 1
+    .endif
     inc ecx
     cmp ecx, 13
     jb .Lscale

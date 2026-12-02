@@ -38,9 +38,19 @@
   "options": [
     {
       "id": "ui",
-      "label": "Upscale the interface (\u00d72)",
+      "label": "Enable HD interface",
       "default": true,
       "group": "Interface"
+    },
+    {
+      "id": "ui-scale",
+      "label": "Interface scale",
+      "default": "2",
+      "requires": "ui",
+      "values": [
+        { "value": "1.5", "label": "\u00d71.5 (1080p and higher)" },
+        { "value": "2", "label": "\u00d72 (1440p and higher)" }
+      ]
     },
     {
       "id": "thumbnails",

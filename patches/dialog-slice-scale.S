@@ -1,6 +1,9 @@
 .intel_syntax noprefix
 .code32
 .text
+.ifdef UI_SCALE_150
+    .include "ui-geometry-scale.inc"
+.endif
 .globl dialog_blit_mode
 .globl dialog_slice_scale
 
@@ -21,7 +24,11 @@ dialog_slice_scale:
     movaps xmm2, xmm0
     cmp ebx, doubled_nine_slice
     jne write_scale
-    addss xmm2, xmm2
+    .ifdef UI_SCALE_150
+        mulss xmm2, DWORD PTR [ui_geometry_scale]
+    .else
+        addss xmm2, xmm2
+    .endif
 write_scale:
     movss [eax], xmm2
     movss [eax+4], xmm2

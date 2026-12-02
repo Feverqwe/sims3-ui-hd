@@ -50,7 +50,7 @@ Add `-skip-intro` to skip the introductory movies and retain the normal loading 
 
 Close the game and put the patched file in place of `TS3W.exe` under the original name. To restore the original executable, close the game and verify the integrity of the game files in Steam.
 
-## ×2 layout packages
+## Interface layout packages
 
 Rebuild the layout packages shipped with Setup from a matching Steam installation.
 
@@ -58,7 +58,7 @@ Rebuild the layout packages shipped with Setup from a matching Steam installatio
 .\work\tools\sims3-ui-hd.exe build-layout-profile -game $game -output work\layout
 ```
 
-Use the package paths and priorities from the generated manifest. Pair the layouts with the native ×2 executable and HD artwork. Setup builds and installs the complete set.
+Use the package paths and priorities from the generated manifest. Pass the same `-ui-scale` to `build-layout-profile`, `build-native-profile` and `build-managed-profile` when building the components individually. Both scales use the same HD artwork. Setup builds and installs the complete set.
 
 ## HD textures
 

@@ -9,16 +9,17 @@ import (
 )
 
 type components struct {
-	UI         bool `json:"ui"`
-	Thumbnails bool `json:"thumbnails"`
-	Fix4K      bool `json:"fix-4k"`
-	D3D9On12   bool `json:"d3d9on12"`
-	DXVK       bool `json:"dxvk,omitempty"`
-	NoStore    bool `json:"no-store"`
-	Offline    bool `json:"offline"`
-	Intro      bool `json:"skip-intro"`
-	FPS        bool `json:"frame-cap"`
-	Loading    bool `json:"random-loading"`
+	UI         bool   `json:"ui"`
+	UIScale    string `json:"ui-scale,omitempty"`
+	Thumbnails bool   `json:"thumbnails"`
+	Fix4K      bool   `json:"fix-4k"`
+	D3D9On12   bool   `json:"d3d9on12"`
+	DXVK       bool   `json:"dxvk,omitempty"`
+	NoStore    bool   `json:"no-store"`
+	Offline    bool   `json:"offline"`
+	Intro      bool   `json:"skip-intro"`
+	FPS        bool   `json:"frame-cap"`
+	Loading    bool   `json:"random-loading"`
 }
 
 var defaultComponents = components{UI: true, Thumbnails: true, Fix4K: true, Intro: true, FPS: true, Loading: true}
@@ -38,11 +39,12 @@ func (c *components) UnmarshalJSON(data []byte) error {
 	if decoded.Thumbnails != nil {
 		c.Thumbnails = *decoded.Thumbnails
 	}
-	return nil
+	return c.normalizeUIScale()
 }
 
 func (c *components) flags(flags *flag.FlagSet) {
-	flags.BoolVar(&c.UI, "ui", c.UI, "double the interface")
+	flags.BoolVar(&c.UI, "ui", c.UI, "scale the interface")
+	flags.StringVar(&c.UIScale, "ui-scale", c.UIScale, "interface scale (1.5 or 2)")
 	flags.BoolVar(&c.Thumbnails, "thumbnails", c.Thumbnails, "double thumbnails")
 	flags.BoolVar(&c.Fix4K, "fix-4k", c.Fix4K, "fix EAGimex memory leaks")
 	flags.BoolVar(&c.D3D9On12, "d3d9on12", c.D3D9On12, "use the Windows Direct3D 9 on Direct3D 12 runtime")
@@ -54,9 +56,30 @@ func (c *components) flags(flags *flag.FlagSet) {
 	flags.BoolVar(&c.Loading, "random-loading", c.Loading, "randomize loading themes and tips")
 }
 
+func (c *components) normalizeUIScale() error {
+	switch c.UIScale {
+	case "", "2":
+		c.UIScale = ""
+	case "1.5":
+		if !c.UI {
+			c.UIScale = ""
+		}
+	default:
+		return fmt.Errorf("unsupported interface scale %q", c.UIScale)
+	}
+	return nil
+}
+
+func (c components) interfaceScale() string {
+	if c.UI && c.UIScale != "" {
+		return c.UIScale
+	}
+	return "2"
+}
+
 func (c components) nativeArgs() []string {
 	value := strconv.FormatBool
-	return []string{"-ui=" + value(c.UI), "-thumbnails=" + value(c.Thumbnails), "-fix-4k=" + value(c.Fix4K), "-offline=" + value(c.Offline),
+	return []string{"-ui=" + value(c.UI), "-ui-scale=" + c.interfaceScale(), "-thumbnails=" + value(c.Thumbnails), "-fix-4k=" + value(c.Fix4K), "-offline=" + value(c.Offline),
 		"-skip-intro=" + value(c.Intro), "-frame-cap=" + value(c.FPS), "-random-loading=" + value(c.Loading),
 		"-d3d9on12=" + value(c.D3D9On12)}
 }
@@ -74,7 +97,7 @@ func (c components) settings() *setupSettings {
 	case c.DXVK:
 		renderer = "dxvk"
 	}
-	return &setupSettings{Options: c, Choices: map[string]string{"renderer": renderer}}
+	return &setupSettings{Options: c, Choices: map[string]string{"renderer": renderer, "ui-scale": c.interfaceScale()}}
 }
 
 func (c *components) selectRenderer(value string) error {

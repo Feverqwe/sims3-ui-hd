@@ -1,7 +1,13 @@
 .intel_syntax noprefix
 .text
+.ifdef UI_SCALE_150
+    .include "ui-geometry-scale.inc"
+    .globl std_fallback_frame_150
+std_fallback_frame_150:
+.else
 .globl _start
 _start:
+.endif
     # The renderer subtracts separate signed constants from the four edges.
     # Keep the style flags and scope the change to StdDrawable's empty path.
     pushfd
@@ -9,9 +15,17 @@ _start:
     jne stock
     # Match the authored empty, vertically sliced thumb. Tiny UI Fix copies
     # these StdDrawable fields verbatim onto the replacement button.
-    cmp DWORD PTR [esi+0x68], 0x40000000
+    .ifdef UI_SCALE_150
+        cmp DWORD PTR [esi+0x68], ui_scale_bits
+    .else
+        cmp DWORD PTR [esi+0x68], 0x40000000
+    .endif
     jne stock
-    cmp DWORD PTR [esi+0x6c], 0x40000000
+    .ifdef UI_SCALE_150
+        cmp DWORD PTR [esi+0x6c], ui_scale_bits
+    .else
+        cmp DWORD PTR [esi+0x6c], 0x40000000
+    .endif
     jne stock
     cmp DWORD PTR [esi+0x54], 1
     je disabled_frame
@@ -58,17 +72,31 @@ disabled_frame:
     jne stock
 
 scale_inset:
-    # Left was inset before this load. Apply the second half there before
-    # doubling the signed offsets for the remaining three edges.
+    # Left already includes the stock inset. Add only the difference there.
     movss xmm0, [esp+0x18]
+    .ifdef UI_SCALE_150
+        mulss xmm4, DWORD PTR [half_inset]
+    .endif
     subss xmm0, xmm4
     movss [esp+0x18], xmm0
-    addss xmm4, xmm4
-    movss xmm0, DWORD PTR [0x1074010]
-    addss xmm0, xmm0
+    .ifdef UI_SCALE_150
+        mulss xmm4, DWORD PTR [triple_inset]
+        movss xmm0, DWORD PTR [0x1074010]
+        mulss xmm0, DWORD PTR [ui_geometry_scale]
+    .else
+        addss xmm4, xmm4
+        movss xmm0, DWORD PTR [0x1074010]
+        addss xmm0, xmm0
+    .endif
     jmp resume
 stock:
     movss xmm0, DWORD PTR [0x1074010]
 resume:
     popfd
     jmp 0x51128b
+
+.ifdef UI_SCALE_150
+    .p2align 2
+half_inset: .float 0.5
+triple_inset: .float 3.0
+.endif

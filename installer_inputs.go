@@ -10,6 +10,7 @@ import "embed"
 //go:embed installer/special-texture-profile.zip
 //go:embed installer/UI.dll.bsdiff installer/GameplaySystems.dll.bsdiff
 //go:embed installer/hd-store/*.bsdiff installer/stock-no-store/*.bsdiff
+//go:embed installer/ui-scale-150/*/*.bsdiff
 //go:embed preview/build_base_thumbnail_profile.py preview/build_context_thumbnail_archives.py preview/build_dlc_thumbnail_archives.py preview/build_shipped_thumbnail_art.py preview/dlc_ui_resource_roles.py preview/model_thumbnail_inventory.py preview/native_image_imports.py preview/report_json.py preview/scan_dlc_art.py
 //go:embed preview/build_standalone_texture_profile.py
 //go:embed preview/build_atlas_texture_profile.py

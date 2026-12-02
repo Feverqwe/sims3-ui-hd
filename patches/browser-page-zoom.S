@@ -1,7 +1,15 @@
 .intel_syntax noprefix
 .text
+.ifdef UI_SCALE_150
+    .include "browser-scale-150.inc"
+.endif
+.ifdef UI_SCALE_150
+    .globl browser_page_zoom_150
+browser_page_zoom_150:
+.else
 .globl _start
 _start:
+.endif
     mov eax, [edx+0xc]
     call eax
 
@@ -9,12 +17,20 @@ _start:
     movss xmm0, [esi+0x518]
     subss xmm0, [esi+0x510]
     movd eax, xmm0
-    cmp eax, 0x44ef0000
+    .ifdef UI_SCALE_150
+        cmp eax, browser_width_bits
+    .else
+        cmp eax, 0x44ef0000
+    .endif
     jne resume
     movss xmm0, [esi+0x51c]
     subss xmm0, [esi+0x514]
     movd eax, xmm0
-    cmp eax, 0x44960000
+    .ifdef UI_SCALE_150
+        cmp eax, browser_height_bits
+    .else
+        cmp eax, 0x44960000
+    .endif
     jne resume
 
     # Tick can release the view. Re-read it and identify the shipped DLL ABI.
@@ -39,7 +55,11 @@ _start:
     jne done
     cmp BYTE PTR [edi+0x4c], 0
     jne check_load
-    cmp DWORD PTR [edi+0x48], 0x40000000
+    .ifdef UI_SCALE_150
+        cmp DWORD PTR [edi+0x48], browser_zoom_bits
+    .else
+        cmp DWORD PTR [edi+0x48], 0x40000000
+    .endif
     je done
 
 check_load:
@@ -83,7 +103,11 @@ check_progress:
 
     mov ecx, edi
     mov edx, [ecx]
-    push 0x40000000
+    .ifdef UI_SCALE_150
+        push browser_zoom_bits
+    .else
+        push 0x40000000
+    .endif
     call DWORD PTR [edx+0x108]
 done:
     pop edi

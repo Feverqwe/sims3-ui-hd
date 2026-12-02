@@ -1,6 +1,9 @@
 .intel_syntax noprefix
 .code32
 .text
+.ifdef UI_SCALE_150
+    .include "ui-geometry-scale.inc"
+.endif
 .globl measure_standard_slider
 
 # WinSlider::Layout is the only caller that needs a screen-space size.
@@ -19,7 +22,11 @@ measure_standard_slider:
     jne original
     cmp DWORD PTR [esi+0x38], 0x72c62d14
     jne original
-    cmp DWORD PTR [edx+0x10], 0x40000000
+    .ifdef UI_SCALE_150
+        cmp DWORD PTR [edx+0x10], ui_scale_bits
+    .else
+        cmp DWORD PTR [edx+0x10], 0x40000000
+    .endif
     jne original
 
 measure:
@@ -41,10 +48,18 @@ measure:
     mov edx, [edi+0x68]
     cmp [edi+0x6c], edx
     jne finish
-    cmp edx, 0x40000000
+    .ifdef UI_SCALE_150
+        cmp edx, ui_scale_bits
+    .else
+        cmp edx, 0x40000000
+    .endif
     je normalized_size
-    # The compact Build tracks use 0.6 at stock scale and 1.2 at HD.
-    cmp edx, 0x3f99999a
+    # The compact Build tracks use a 0.6 factor at stock scale.
+    .ifdef UI_SCALE_150
+        cmp edx, 0x3f666666  # 0.6 × 1.5
+    .else
+        cmp edx, 0x3f99999a  # 0.6 × 2
+    .endif
     jne finish
     mov ecx, OFFSET FLAT:track_size
     mov edi, OFFSET FLAT:track_size+8
@@ -66,16 +81,20 @@ compare_size:
     jne next_size
     mov edx, [ecx+4]
     cmp [ebx+4], edx
-    je double_size
+    je scale_size
 next_size:
     add ecx, 8
     cmp ecx, edi
     jne compare_size
     jmp finish
 
-double_size:
+scale_size:
     movq xmm0, [ebx]
-    addps xmm0, xmm0
+    .ifdef UI_SCALE_150
+        mulps xmm0, XMMWORD PTR [ui_geometry_scale]
+    .else
+        addps xmm0, xmm0
+    .endif
     movq [ebx], xmm0
 finish:
     pop edi

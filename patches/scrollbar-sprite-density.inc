@@ -1,14 +1,18 @@
 # ECX points to the measured drawable. EDX is the original measure state.
-# Return the geometry multiplier in EAX. Clobbers ECX, EDX, XMM0 and XMM1.
+# Return 2 for a normalized HD sprite and 1 for a native-sized sprite.
+# Clobbers ECX, EDX, XMM0 and XMM1.
+.ifndef scrollbar_scale_bits
+    .equ scrollbar_scale_bits, 0x40000000
+.endif
 .globl scrollbar_sprite_density
 scrollbar_sprite_density:
     test ecx, ecx
     jz .Lnative_size
     cmp DWORD PTR [ecx], 0xfbf7e0
     jne .Lnative_size
-    cmp DWORD PTR [ecx+0x68], 0x40000000
+    cmp DWORD PTR [ecx+0x68], scrollbar_scale_bits
     jne .Lnative_size
-    cmp DWORD PTR [ecx+0x6c], 0x40000000
+    cmp DWORD PTR [ecx+0x6c], scrollbar_scale_bits
     jne .Lnative_size
     lea eax, [ecx+0x10]
     push eax

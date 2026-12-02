@@ -71,13 +71,14 @@ func applyNativeProfile(stock, delta []byte) ([]byte, error) {
 
 type nativeOptions struct {
 	ui, thumbnails, fix4k, offline, intro, fps, loading bool
-	d3d9On12                                            bool
+	d3d9On12, uiScale150                                bool
 }
 
 // These call sites select physical thumbnail dimensions and keep the original
 // logical geometry. The CAS portrait draw hook belongs to the marked UI layouts.
 var thumbnailNativeEdits = [...]struct{ address, size int }{
 	{0xd5c89f, 5}, {0xd5e1ca, 5}, {0xd5c9bd, 5}, {0xd63db0, 5}, // Generation and archive upload.
+	{0xd4b3cc, 10}, {0xd6348a, 3}, {0xd634c3, 3}, {0xd63524, 6}, // Scene surfaces and transfer crop.
 	{0x446098, 6}, {0x4460c7, 5}, {0x77ff52, 5}, // Embedded world previews.
 	{0x9dd22d, 24},                // Memory photos.
 	{0xb38e2c, 10}, {0xb381ee, 6}, // Material previews.
@@ -168,7 +169,15 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 		restore(0xec8ab2, 5)
 	}
 	if enabled.ui {
-		image, err = patchMinimumResolution(image)
+		height := uint32(1440)
+		if enabled.uiScale150 {
+			height = 1080
+			image, err = patchNativeUIGeometry150(image)
+			if err != nil {
+				return nil, err
+			}
+		}
+		image, err = patchMinimumResolution(image, height)
 		if err != nil {
 			return nil, err
 		}
@@ -183,7 +192,8 @@ func runBuildNativeProfile(args []string) error {
 	flags := flag.NewFlagSet("build-native-profile", flag.ContinueOnError)
 	input := flags.String("input", "", "original Steam 1.67 TS3W.exe")
 	output := flags.String("output", "", "new executable for the selected components")
-	ui := flags.Bool("ui", true, "double the interface")
+	ui := flags.Bool("ui", true, "scale the interface")
+	scale := flags.String("ui-scale", "2", "interface scale (1.5 or 2)")
 	thumbnails := flags.Bool("thumbnails", true, "double thumbnails")
 	fix4k := flags.Bool("fix-4k", true, "fix EAGimex memory leaks")
 	d3d9On12 := flags.Bool("d3d9on12", false, "use the Windows Direct3D 9 on Direct3D 12 runtime")
@@ -197,6 +207,12 @@ func runBuildNativeProfile(args []string) error {
 	if *input == "" || *output == "" || flags.NArg() != 0 {
 		return fmt.Errorf("build-native-profile requires -input and -output")
 	}
+	if *scale != "2" && *scale != "1.5" {
+		return fmt.Errorf("unsupported interface scale %q", *scale)
+	}
+	if *scale == "1.5" && !*ui {
+		return fmt.Errorf("interface scale 1.5 requires the interface component")
+	}
 	stock, err := os.ReadFile(*input)
 	if err != nil {
 		return err
@@ -209,7 +225,7 @@ func runBuildNativeProfile(args []string) error {
 	image, err := buildNativeOptions(stock, nativeOptions{
 		ui: *ui, thumbnails: *thumbnails, fix4k: *fix4k, offline: *offline,
 		intro: *intro, fps: *fps, loading: *loading,
-		d3d9On12: *d3d9On12,
+		d3d9On12: *d3d9On12, uiScale150: *scale == "1.5",
 	})
 	if err != nil {
 		return err

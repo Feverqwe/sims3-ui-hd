@@ -5,7 +5,9 @@
 .equ use_selected_mode, 0x58ea6e
 .equ use_default_mode, 0x58e9d1
 .equ min_width, 1920
+.ifndef min_height
 .equ min_height, 1440
+.endif
 
 # ESI owns the stock array of 16-byte modes. EBX is the saved mode index,
 # or -1 when the saved mode is missing. Leave an accepted choice intact.
