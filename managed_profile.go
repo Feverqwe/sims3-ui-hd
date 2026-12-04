@@ -139,8 +139,48 @@ func buildManagedPackage(source, destination string, ui, noStore bool, scale str
 				return err
 			}
 		}
+		if ui {
+			return addManagedUITuning(add, scale)
+		}
 		return nil
 	})
+}
+
+func addManagedUITuning(add func([4]uint32, []byte) error, scale string) error {
+	// GameplayData's tuning overrides these initializers in UI.dll at load time.
+	const xmlType = 0x0333406c
+	height, verticalOffset, buttonGap, snapDistance := 70.0, 10, 6, 100
+	if scale == "1.5" {
+		height, verticalOffset, buttonGap, snapDistance = 52.5, 8, 5, 75
+	}
+	const socialTooltipTuning = `<?xml version="1.0" encoding="utf-8"?>
+<base>
+  <Current_Tuning>
+    <kSocialGroupHeightBuffer value="%g"></kSocialGroupHeightBuffer>
+  </Current_Tuning>
+</base>
+`
+	const interactionQueueTuning = `<?xml version="1.0" encoding="utf-8"?>
+<base>
+  <Current_Tuning>
+    <kQueueButtonVerticalOffset value="%d"></kQueueButtonVerticalOffset>
+    <kQueueButtonOffsetWidth value="%d"></kQueueButtonOffsetWidth>
+    <kQueueDraggerSnapDistance value="%d"></kQueueDraggerSnapDistance>
+    <kQueueMovementSpeed value="200"></kQueueMovementSpeed>
+    <kQueueAcceleration value="10"></kQueueAcceleration>
+    <kNumSecondsToShowTooltip value="5"></kNumSecondsToShowTooltip>
+    <kToolTip_Use_ToolTipManager_Defaults value="False"></kToolTip_Use_ToolTipManager_Defaults>
+    <kToolTip_HudInteraction_StartTime value="0"></kToolTip_HudInteraction_StartTime>
+    <kToolTip_HudInteraction_TimeoutTime value="15"></kToolTip_HudInteraction_TimeoutTime>
+    <kToolTip_HudInteraction_TransitionTime value="-1"></kToolTip_HudInteraction_TransitionTime>
+    <kDiscoveryBoxTimeoutTime value="5"></kDiscoveryBoxTimeoutTime>
+  </Current_Tuning>
+</base>
+`
+	if err := add([4]uint32{xmlType, 0, 0x5c28bb69, 0xfef93035}, fmt.Appendf(nil, socialTooltipTuning, height)); err != nil {
+		return err
+	}
+	return add([4]uint32{xmlType, 0, 0xb1d02c81, 0xadbb8811}, fmt.Appendf(nil, interactionQueueTuning, verticalOffset, buttonGap, snapDistance))
 }
 
 func runManagedProfileBuild(args []string) error {

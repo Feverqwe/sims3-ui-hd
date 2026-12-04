@@ -554,8 +554,8 @@ func buildChangedProfile(ctx context.Context, game, output, stock string, select
 			replacedLayouts[row.Path] = true
 		}
 	}
-	keepManaged := (selected.UI || selected.NoStore) && !scaleChanged &&
-		selected.UI == prior.Options.UI && selected.NoStore == prior.Options.NoStore
+	// Rebuild the managed UI package so Configure picks up fixes at the same scale.
+	keepManaged := !selected.UI && selected.NoStore && !prior.Options.UI && prior.Options.NoStore
 	for _, row := range prior.Files.Packages {
 		if replacedLayouts[row.Path] {
 			continue
