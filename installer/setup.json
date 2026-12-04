@@ -69,6 +69,11 @@
       "default": true
     },
     {
+      "id": "fix-performance",
+      "label": "Game performance optimizations",
+      "default": true
+    },
+    {
       "id": "renderer",
       "label": "Graphics API",
       "default": "d3d9",

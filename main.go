@@ -57,8 +57,11 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "patch-grouped-density" {
 		return runPatchGroupedDensity(args[1:])
 	}
+	if len(args) > 0 && args[0] == "patch-routing-queue" {
+		return runPatchRoutingQueue(args[1:])
+	}
 	if len(args) == 0 || args[0] != "fix-4k" {
-		return fmt.Errorf("usage: sims3-ui-hd <build|fix-4k|build-layout-profile|patch-startup> [options]")
+		return fmt.Errorf("usage: sims3-ui-hd <build|fix-4k|build-layout-profile|patch-startup|patch-routing-queue> [options]")
 	}
 	flags := flag.NewFlagSet("fix-4k", flag.ContinueOnError)
 	input := flags.String("input", "", "original Steam TS3W.exe with optional offline and intro-skip fixes")

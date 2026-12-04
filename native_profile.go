@@ -71,7 +71,7 @@ func applyNativeProfile(stock, delta []byte) ([]byte, error) {
 
 type nativeOptions struct {
 	ui, thumbnails, fix4k, offline, intro, fps, loading bool
-	d3d9On12, uiScale150                                bool
+	d3d9On12, uiScale150, routingQueue, performance     bool
 }
 
 // These call sites select physical thumbnail dimensions and keep the original
@@ -177,13 +177,33 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 				return nil, err
 			}
 		}
+		// At ×1.5 the geometry section occupies the slot used by the minimum
+		// resolution hook at ×2. Place the fixed-address performance helpers first.
+		if enabled.uiScale150 && enabled.performance {
+			image, err = patchNativePerformance(image)
+			if err != nil {
+				return nil, err
+			}
+		}
 		image, err = patchMinimumResolution(image, height)
 		if err != nil {
 			return nil, err
 		}
 	}
+	if enabled.performance && !enabled.uiScale150 {
+		image, err = patchNativePerformance(image)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if enabled.d3d9On12 {
-		return patchD3D9On12(image)
+		image, err = patchD3D9On12(image)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if enabled.routingQueue && !enabled.performance {
+		return patchRoutingQueue(image)
 	}
 	return image, nil
 }
@@ -201,6 +221,8 @@ func runBuildNativeProfile(args []string) error {
 	intro := flags.Bool("skip-intro", true, "skip intro movies")
 	fps := flags.Bool("frame-cap", true, "limit presentation to 120 FPS")
 	loading := flags.Bool("random-loading", true, "randomize the startup theme and tips")
+	routingQueue := flags.Bool("fix-routing-queue", false, "reduce simulation stalls during route searches")
+	performance := flags.Bool("fix-performance", false, "apply the combined native performance fixes")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -225,7 +247,7 @@ func runBuildNativeProfile(args []string) error {
 	image, err := buildNativeOptions(stock, nativeOptions{
 		ui: *ui, thumbnails: *thumbnails, fix4k: *fix4k, offline: *offline,
 		intro: *intro, fps: *fps, loading: *loading,
-		d3d9On12: *d3d9On12, uiScale150: *scale == "1.5",
+		d3d9On12: *d3d9On12, uiScale150: *scale == "1.5", routingQueue: *routingQueue, performance: *performance,
 	})
 	if err != nil {
 		return err

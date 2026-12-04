@@ -253,6 +253,11 @@ func buildExecutable(ctx context.Context, args ...string) error {
 	return runHidden(ctx, backend, args...)
 }
 
+func buildSetupExecutable(ctx context.Context, stock, output string, selected components) error {
+	args := []string{"build-native-profile", "-input", stock, "-output", output}
+	return buildExecutable(ctx, append(args, selected.nativeArgs()...)...)
+}
+
 func buildManaged(ctx context.Context, game, cache, output string, _ fs.FS, report func(event)) error {
 	game, cache, output, err := buildPaths(game, cache, output)
 	if err != nil {
@@ -340,7 +345,7 @@ func buildBaseWithOptions(ctx context.Context, game, cache, output, stock, origi
 	}
 	report(event{Type: "step", Text: "Building the base native executable"})
 	exe := filepath.Join(output, "TS3W.exe")
-	if err := buildExecutable(ctx, append([]string{"build-native-profile", "-input", stock, "-output", exe}, selected.nativeArgs()...)...); err != nil {
+	if err := buildSetupExecutable(ctx, stock, exe, selected); err != nil {
 		return fmt.Errorf("building the base executable: %w", err)
 	}
 	var result manifest
@@ -525,7 +530,7 @@ func buildChangedProfile(ctx context.Context, game, output, stock string, select
 		result.Archives = slices.Clone(prior.Files.Archives)
 	}
 	report(event{Type: "step", Text: "Building the executable for the selected components"})
-	if err := buildExecutable(ctx, append([]string{"build-native-profile", "-input", stock, "-output", input}, selected.nativeArgs()...)...); err != nil {
+	if err := buildSetupExecutable(ctx, stock, input, selected); err != nil {
 		return result, "", err
 	}
 	if selected.UI {

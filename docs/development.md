@@ -50,6 +50,14 @@ Add `-skip-intro` to skip the introductory movies and retain the normal loading 
 
 Close the game and put the patched file in place of `TS3W.exe` under the original name. To restore the original executable, close the game and verify the integrity of the game files in Steam.
 
+## Native performance fixes
+
+Setup enables the combined native performance fixes by default. The standalone queue command writes a separate executable from the original Steam Windows 1.67.2.024037 image or the UI HD build accepted by the command.
+
+```powershell
+.\work\tools\sims3-ui-hd.exe patch-routing-queue -input $inputExe -output work\TS3W-routing.exe
+```
+
 ## Interface layout packages
 
 Rebuild the layout packages shipped with Setup from a matching Steam installation.
