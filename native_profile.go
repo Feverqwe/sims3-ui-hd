@@ -72,6 +72,7 @@ func applyNativeProfile(stock, delta []byte) ([]byte, error) {
 type nativeOptions struct {
 	ui, thumbnails, fix4k, offline, intro, fps, loading bool
 	d3d9On12, uiScale150, routingQueue, performance     bool
+	hideManagedModEntry                                 bool
 }
 
 // These call sites select physical thumbnail dimensions and keep the original
@@ -224,6 +225,9 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if enabled.hideManagedModEntry {
+		return patchManagedModList(image)
+	}
 	return image, nil
 }
 
@@ -242,6 +246,7 @@ func runBuildNativeProfile(args []string) error {
 	loading := flags.Bool("random-loading", true, "randomize the startup theme and tips")
 	routingQueue := flags.Bool("fix-routing-queue", false, "reduce simulation stalls during route searches")
 	performance := flags.Bool("fix-performance", false, "apply the combined native performance fixes")
+	hideManagedModEntry := flags.Bool("hide-managed-mod-entry", false, "omit the Setup managed package from the startup mod list")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -267,6 +272,7 @@ func runBuildNativeProfile(args []string) error {
 		ui: *ui, thumbnails: *thumbnails, fix4k: *fix4k, offline: *offline,
 		intro: *intro, fps: *fps, loading: *loading,
 		d3d9On12: *d3d9On12, uiScale150: *scale == "1.5", routingQueue: *routingQueue, performance: *performance,
+		hideManagedModEntry: *hideManagedModEntry,
 	})
 	if err != nil {
 		return err

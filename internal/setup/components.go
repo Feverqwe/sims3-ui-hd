@@ -8,6 +8,14 @@ import (
 	"strings"
 )
 
+const (
+	modFolder                = "Sims3UIHD"
+	managedPackagePath       = "Overrides/TS3-UI-HD-Managed.package"
+	legacyManagedPackagePath = "Overrides/TS3-No-Store-Native-Managed.package"
+	// ManagedModListPath is the Setup script override's path relative to Mods.
+	ManagedModListPath = modFolder + "/" + managedPackagePath
+)
+
 type components struct {
 	UI          bool   `json:"ui"`
 	UIScale     string `json:"ui-scale,omitempty"`

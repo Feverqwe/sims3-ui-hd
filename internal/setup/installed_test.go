@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -34,7 +35,7 @@ func TestInstallConfigureAndRemovePreservesOtherMods(t *testing.T) {
 		}
 	}
 	const archive = "Thumbnails/AllThumbnails.package"
-	const packageName = "Overrides/HD.package"
+	const packageName = legacyManagedPackagePath
 	const cfg = "Mods/Resource.cfg"
 	const existingCfg = "Priority 500\r\nPackedFile User/Other.package"
 	const foreign = "Mods/User/Other.package"
@@ -102,13 +103,25 @@ func TestInstallConfigureAndRemovePreservesOtherMods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(build, packageName, "hd "+packageName)
+	write(build, managedPackagePath, "hd "+managedPackagePath)
 	back := prior
 	back.Options.UIScale = ""
-	back.Files.Packages = []artifact{overlay}
+	renamedOverlay := stock(managedPackagePath, "")
+	renamedOverlay.Priority = overlay.Priority
+	back.Files.Packages = []artifact{renamedOverlay}
 	prior = run(prior, priorHash, back, false)
-	check(profile, "Mods/Sims3UIHD/"+packageName, "hd "+packageName)
-	check(profile, cfg, string(cfgData)+added)
+	check(profile, "Mods/"+ManagedModListPath, "hd "+managedPackagePath)
+	renamedConfig, err := os.ReadFile(filepath.Join(profile, filepath.FromSlash(cfg)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(renamedConfig); !strings.Contains(text, "PackedFile "+ManagedModListPath+"\r\n") ||
+		strings.Contains(text, packageName) || !strings.Contains(text, existingCfg) || !strings.Contains(text, added) {
+		t.Fatalf("configuration did not replace only the Setup package: %q", text)
+	}
+	if _, err := os.Stat(filepath.Join(profile, "Mods", modFolder, filepath.FromSlash(packageName))); !os.IsNotExist(err) {
+		t.Fatalf("legacy managed package still present: %v", err)
+	}
 	_, priorHash, err = loadInstallation(game, profile, exeSHA)
 	if err != nil {
 		t.Fatal(err)
@@ -120,8 +133,8 @@ func TestInstallConfigureAndRemovePreservesOtherMods(t *testing.T) {
 	check(game, gameEXE, "fps only")
 	check(game, archive, "stock thumbnails")
 	check(profile, cfg, existingCfg+"\r\n"+added)
-	if _, err := os.Stat(filepath.Join(profile, "Mods", "Sims3UIHD", "Overrides", "HD.package")); !os.IsNotExist(err) {
-		t.Fatalf("old HD package still present: %v", err)
+	if _, err := os.Stat(filepath.Join(profile, "Mods", filepath.FromSlash(ManagedModListPath))); !os.IsNotExist(err) {
+		t.Fatalf("managed package still present: %v", err)
 	}
 	_, priorHash, err = loadInstallation(game, profile, exeSHA)
 	if err != nil {

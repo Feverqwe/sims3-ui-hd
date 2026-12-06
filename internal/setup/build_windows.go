@@ -254,7 +254,8 @@ func buildExecutable(ctx context.Context, args ...string) error {
 }
 
 func buildSetupExecutable(ctx context.Context, stock, output string, selected components) error {
-	args := []string{"build-native-profile", "-input", stock, "-output", output}
+	args := []string{"build-native-profile", "-input", stock, "-output", output,
+		"-hide-managed-mod-entry=" + strconv.FormatBool(selected.UI || selected.NoStore)}
 	return buildExecutable(ctx, append(args, selected.nativeArgs()...)...)
 }
 
@@ -560,12 +561,18 @@ func buildChangedProfile(ctx context.Context, game, output, stock string, select
 		}
 	}
 	// Rebuild the managed UI package so Configure picks up fixes at the same scale.
-	keepManaged := !selected.UI && selected.NoStore && !prior.Options.UI && prior.Options.NoStore
+	reuseManaged := !selected.UI && selected.NoStore && !prior.Options.UI && prior.Options.NoStore
+	keepManaged := false
 	for _, row := range prior.Files.Packages {
-		if replacedLayouts[row.Path] {
+		if row.Path == legacyManagedPackagePath || replacedLayouts[row.Path] {
 			continue
 		}
-		if row.Path == managedPath && keepManaged || row.Path != managedPath && (selected.UI || selected.Thumbnails) {
+		if row.Path == managedPackagePath {
+			keepManaged = reuseManaged
+			if keepManaged {
+				result.Packages = append(result.Packages, row)
+			}
+		} else if selected.UI || selected.Thumbnails {
 			result.Packages = append(result.Packages, row)
 		}
 	}

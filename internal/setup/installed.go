@@ -63,7 +63,7 @@ func installFiles(files manifest) (map[string]installedFile, error) {
 		if !strings.EqualFold(filepath.Ext(row.Path), ".package") || row.Priority < 0 || row.Priority > 65535 {
 			return nil, fmt.Errorf("invalid mod package %q", row.Path)
 		}
-		if err := add(false, "Mods/Sims3UIHD/"+row.Path, row); err != nil {
+		if err := add(false, "Mods/"+modFolder+"/"+row.Path, row); err != nil {
 			return nil, err
 		}
 	}

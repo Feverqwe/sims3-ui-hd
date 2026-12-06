@@ -176,7 +176,7 @@ func mergeConfig(original []byte, packages []artifact) ([]byte, error) {
 		if index == 0 || packages[index-1].Priority != row.Priority {
 			fmt.Fprintf(&block, "Priority %d\r\n", row.Priority)
 		}
-		fmt.Fprintf(&block, "PackedFile Sims3UIHD/%s\r\n", row.Path)
+		fmt.Fprintf(&block, "PackedFile %s/%s\r\n", modFolder, row.Path)
 	}
 	block.WriteString(configEnd + "\r\n")
 	text := string(original)
@@ -261,7 +261,7 @@ func buildPlan(game, profile, build, stockExe string, files manifest) (plan, err
 			return plan{}, fmt.Errorf("invalid package destination or priority: %q", row.Path)
 		}
 		row.Original = ""
-		if err := collect(row, mods, "Sims3UIHD/"+row.Path); err != nil {
+		if err := collect(row, mods, modFolder+"/"+row.Path); err != nil {
 			return plan{}, err
 		}
 	}
