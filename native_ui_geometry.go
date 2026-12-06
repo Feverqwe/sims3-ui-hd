@@ -38,6 +38,7 @@ var nativeUIGeometryHooks = [...]struct {
 	{0x127d000, [5]byte{0x50, 0x81, 0x7e, 0x38, 0x82}}, // AnimationTable arrow repeat.
 	{0x1267000, [5]byte{0x8b, 0x42, 0x0c, 0xff, 0xd0}}, // Embedded browser page zoom.
 	{0x1268000, [5]byte{0x8b, 0x04, 0x24, 0x81, 0x38}}, // Embedded browser default scrollbars.
+	{0xf94a00, [5]byte{0x8b, 0x50, 0x04, 0x8b, 0x46}},  // Legacy color-wheel track geometry.
 }
 
 func patchNativeUIGeometry150(image []byte) ([]byte, error) {

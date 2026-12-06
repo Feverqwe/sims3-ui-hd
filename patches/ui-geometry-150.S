@@ -23,6 +23,7 @@ jmp interpolate_scroll_arrow_150
 jmp repeat_animation_table_arrow_150
 jmp browser_page_zoom_150
 jmp browser_scrollbar_view_150
+jmp legacy_slider_atlas_150
 
 .p2align 4
 ui_geometry_scale:
