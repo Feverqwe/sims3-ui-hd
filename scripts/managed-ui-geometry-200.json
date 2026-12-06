@@ -1,0 +1,7 @@
+{
+  "UI.dll": {
+    "System.Void Sims3.UI.TitleDescriptionTooltip::.ctor(System.String,System.String)": [[1,"ldc.i4 180",360]],
+    "Sims3.UI.Tooltip Sims3.UI.Hud.CareerPanel::CreateTooltip(Sims3.SimIFace.Vector2,Sims3.UI.WindowBase,Sims3.SimIFace.Vector2&)": [[69,"ldc.i4 300",600],[122,"ldc.i4 300",600],[206,"ldc.i4 300",600],[222,"ldc.i4 300",600],[254,"ldc.i4 300",600]],
+    "Sims3.UI.Tooltip Sims3.UI.Hud.ActiveCareerPanel::CreateTooltip(Sims3.SimIFace.Vector2,Sims3.UI.WindowBase,Sims3.SimIFace.Vector2&)": [[56,"ldc.i4 300",600],[75,"ldc.i4 300",600],[112,"ldc.i4 300",600],[123,"ldc.i4 300",600]]
+  }
+}
