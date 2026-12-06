@@ -203,7 +203,13 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 		}
 	}
 	if enabled.routingQueue && !enabled.performance {
-		return patchRoutingQueue(image)
+		image, err = patchRoutingQueue(image)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if enabled.fix4k {
+		return applyFeaturedPNGDownload(image)
 	}
 	return image, nil
 }
@@ -215,7 +221,7 @@ func runBuildNativeProfile(args []string) error {
 	ui := flags.Bool("ui", true, "scale the interface")
 	scale := flags.String("ui-scale", "2", "interface scale (1.5 or 2)")
 	thumbnails := flags.Bool("thumbnails", true, "double thumbnails")
-	fix4k := flags.Bool("fix-4k", true, "fix EAGimex memory leaks")
+	fix4k := flags.Bool("fix-4k", true, "fix PNG decoding leaks and reject incomplete Store thumbnails")
 	d3d9On12 := flags.Bool("d3d9on12", false, "use the Windows Direct3D 9 on Direct3D 12 runtime")
 	offline := flags.Bool("offline", true, "disable network sessions")
 	intro := flags.Bool("skip-intro", true, "skip intro movies")

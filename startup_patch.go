@@ -76,7 +76,7 @@ var introEdits = []startupEdit{{
 
 func patchStartup(image []byte, offline, skipIntro bool) error {
 	switch startupBaselineHash(image) {
-	case originalEXEHash, patchedEXEHash:
+	case originalEXEHash, eagimexOnlyEXEHash, patchedEXEHash:
 	default:
 		return fmt.Errorf("unsupported TS3W.exe: expected Steam 1.67 with optional 4K, offline and intro-skip fixes")
 	}

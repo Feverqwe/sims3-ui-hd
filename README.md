@@ -10,7 +10,7 @@ A larger, sharper interface for playing The Sims 3 at 1080p and higher. Choose a
 
 - **Adjustable interface scale.** Enlarges menus, panels, text and controls. Both scales use the same HD artwork for icons, buttons and frames.
 - **×2 thumbnails.** Sharpens Sim portraits, catalog thumbnails and newly generated household and lot previews. Existing saves and their previews still work.
-- **4K memory fix.** Addresses a game memory leak that can cause missing textures and crashes at high resolutions.
+- **4K memory fix.** Addresses a PNG decoding leak that can cause missing textures and crashes. It also keeps incomplete Store thumbnails out of the cache.
 - **Optional tweaks.** Hide in-game Store offers, use offline mode, skip the intro movies, cap the game at 120 FPS or randomize the startup loading screen and tips.
 - **Graphics API.** Use Direct3D 9, experimental Direct3D 12 via D3D9On12, or Vulkan via DXVK.
 

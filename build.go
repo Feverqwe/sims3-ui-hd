@@ -16,7 +16,8 @@ var noStoreBuildFiles embed.FS
 
 func runBuild(args []string) error {
 	flags := flag.NewFlagSet("build", flag.ContinueOnError)
-	fix4K := flags.Bool("fix-4k", false, "apply the EAGimex memory leak fix")
+	fix4K := flags.Bool("fix-4k", false, "fix PNG decoding leaks and reject incomplete Store thumbnails")
+	fixFeaturedPNG := flags.Bool("fix-featured-png", false, "discard incomplete Store PNG downloads before caching them")
 	offline := flags.Bool("offline", false, "disable the game's WinINet sessions for fast exit")
 	skipIntro := flags.Bool("skip-intro", false, "skip the startup movies")
 	noStore := flags.Bool("no-store", false, "build a separate No Store package")
@@ -30,9 +31,9 @@ func runBuild(args []string) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	executable := *fix4K || *offline || *skipIntro
+	executable := *fix4K || *fixFeaturedPNG || *offline || *skipIntro
 	if flags.NArg() != 0 || (!executable && !*noStore) {
-		return fmt.Errorf("build requires at least one of -fix-4k, -offline, -skip-intro or -no-store")
+		return fmt.Errorf("build requires at least one of -fix-4k, -fix-featured-png, -offline, -skip-intro or -no-store")
 	}
 	if executable {
 		if *input == "" || *output == "" {
@@ -58,12 +59,19 @@ func runBuild(args []string) error {
 			return err
 		}
 		if *fix4K {
-			if err := patchEAGimex(image); err != nil {
+			image, err = patch4K(image)
+			if err != nil {
 				return err
 			}
 		}
 		if *offline || *skipIntro {
 			if err := patchStartup(image, *offline, *skipIntro); err != nil {
+				return err
+			}
+		}
+		if *fixFeaturedPNG && !*fix4K {
+			image, err = patchFeaturedPNGDownload(image)
+			if err != nil {
 				return err
 			}
 		}

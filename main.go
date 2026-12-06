@@ -77,7 +77,8 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := patchEAGimex(image); err != nil {
+	image, err = patch4K(image)
+	if err != nil {
 		return err
 	}
 	if err := writeNewFile(*output, image); err != nil {

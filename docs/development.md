@@ -40,7 +40,7 @@ Use a new output filename for each Go build command that writes a patched execut
 
 ## 4K executable fix
 
-The EAGimex patch addresses a memory leak that can cause missing textures and crashes. Use the supported Steam Windows 1.67 executable as input.
+The 4K fix addresses a PNG decoding leak that can cause missing textures and crashes. It also keeps incomplete Store PNG downloads out of the thumbnail cache. Use the supported Steam Windows 1.67 executable as input.
 
 ```powershell
 .\work\tools\sims3-ui-hd.exe build -input $inputExe -output work\TS3W-patched.exe -fix-4k
@@ -49,6 +49,8 @@ The EAGimex patch addresses a memory leak that can cause missing textures and cr
 Add `-skip-intro` to skip the introductory movies and retain the normal loading screen. Add `-offline` to disable the game's WinINet sessions for online services and avoid waiting on them at exit. Steam manages its own connection. To add these options to a compatible executable that already has the 4K fix, use `patch-startup`.
 
 Close the game and put the patched file in place of `TS3W.exe` under the original name. To restore the original executable, close the game and verify the integrity of the game files in Steam.
+
+Use `-fix-featured-png` to build the Store thumbnail download fix separately.
 
 ## Native performance fixes
 

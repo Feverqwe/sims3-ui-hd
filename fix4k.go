@@ -8,7 +8,8 @@ import (
 )
 
 const originalEXEHash = "10b2423e2368e161774462b0ef1960231ad0af298d564a7bb6a6e78c5e880609"
-const patchedEXEHash = "e79ba79cc94c20f139c6b2a805333ec495a8905d98b7a4a9b17aaa8590c607bd"
+const eagimexOnlyEXEHash = "e79ba79cc94c20f139c6b2a805333ec495a8905d98b7a4a9b17aaa8590c607bd"
+const patchedEXEHash = "6f3bbe3bbe7cd0b389053de0e65cfc9f12fea1add79349b6f64324a9d6a784fa"
 
 const imageBase = 0x400000
 const cleanupAddress = 0xF94980
@@ -29,18 +30,22 @@ var cleanupHooks = [...]struct {
 	{0x41747C, "5f5e33c05b8be55dc3", cleanupAddress + 0x50},
 }
 
-func patchEAGimex(image []byte) error {
+func patch4K(image []byte) ([]byte, error) {
 	if startupBaselineHash(image) != originalEXEHash {
-		return fmt.Errorf("unsupported TS3W.exe: expected the original Steam Windows executable with optional offline and intro-skip fixes")
+		return nil, fmt.Errorf("unsupported TS3W.exe: expected the original Steam Windows executable with optional offline and intro-skip fixes")
 	}
 
 	if err := applyEAGimex(image); err != nil {
-		return err
+		return nil, err
+	}
+	image, err := applyFeaturedPNGDownload(image)
+	if err != nil {
+		return nil, err
 	}
 	if startupBaselineHash(image) != patchedEXEHash {
-		return fmt.Errorf("patched executable did not match the verified build")
+		return nil, fmt.Errorf("patched executable did not match the verified build")
 	}
-	return nil
+	return image, nil
 }
 
 func applyEAGimex(image []byte) error {

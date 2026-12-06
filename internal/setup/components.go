@@ -49,7 +49,7 @@ func (c *components) flags(flags *flag.FlagSet) {
 	flags.BoolVar(&c.UI, "ui", c.UI, "scale the interface")
 	flags.StringVar(&c.UIScale, "ui-scale", c.UIScale, "interface scale (1.5 or 2)")
 	flags.BoolVar(&c.Thumbnails, "thumbnails", c.Thumbnails, "double thumbnails")
-	flags.BoolVar(&c.Fix4K, "fix-4k", c.Fix4K, "fix EAGimex memory leaks")
+	flags.BoolVar(&c.Fix4K, "fix-4k", c.Fix4K, "fix PNG decoding leaks and reject incomplete Store thumbnails")
 	flags.BoolVar(&c.Performance, "fix-performance", c.Performance, "apply the combined native performance fixes")
 	flags.BoolVar(&c.D3D9On12, "d3d9on12", c.D3D9On12, "use the Windows Direct3D 9 on Direct3D 12 runtime")
 	flags.BoolVar(&c.DXVK, "dxvk", c.DXVK, "install the latest stable DXVK release")
