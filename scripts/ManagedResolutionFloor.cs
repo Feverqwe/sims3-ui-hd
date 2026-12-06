@@ -8,7 +8,7 @@ public static class ManagedResolutionFloor
     private const int MinimumWidth = 1920;
     private const int MinimumHeight = 1080;
 
-    public static void Apply(string source, string target, string references)
+    public static void Apply(string source, string target, string references, Action<ModuleDefinition> retargetGeometry)
     {
         using (var resolver = new DefaultAssemblyResolver())
         {
@@ -17,6 +17,7 @@ public static class ManagedResolutionFloor
                 new ReaderParameters { InMemory = true, AssemblyResolver = resolver }))
             {
                 PatchOptions(assembly.MainModule);
+                retargetGeometry(assembly.MainModule);
                 assembly.Write(target);
             }
         }

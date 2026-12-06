@@ -148,9 +148,25 @@ interpolate_arrow:
     test eax, eax
     jz stock_interpolation
     movss xmm0, [esp+0x20]
+    mov eax, [esi+0x260]
+    cvtsi2ss xmm1, eax
+    ucomiss xmm0, xmm1
+    je interpolated
+
+    # Quantizing a fractional grid must keep the value between the actual endpoints.
     divss xmm0, DWORD PTR [ui_geometry_scale]
     cvttss2si eax, xmm0
     scale_scroll_integer
+    mov ecx, [esi+0x260]
+    mov edx, [esi+0x25c]
+    cmp ecx, edx
+    jle clamp_interpolation
+    xchg ecx, edx
+clamp_interpolation:
+    cmp eax, ecx
+    cmovl eax, ecx
+    cmp eax, edx
+    cmovg eax, edx
     jmp interpolated
 stock_interpolation:
     cvttss2si eax, DWORD PTR [esp+0x20]

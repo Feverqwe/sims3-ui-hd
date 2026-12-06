@@ -33,16 +33,20 @@ foreach ($name in 'UI.dll','GameplaySystems.dll') {
     }
     $source = Join-Path $input $name
     $target = Join-Path $OutputDirectory $name
+    $uiScale = if ($name -eq 'UI.dll') { [float]::Parse($Scale,[Globalization.CultureInfo]::InvariantCulture) } else { 0 }
     if ($name -eq 'UI.dll' -and $Scale -eq '1.5') {
         $geometry = "$target.geometry"
         try {
-            [ManagedGeometryOperands]::Retarget($source,$geometry,$edits,$arrays)
-            [ManagedResolutionFloor]::Apply($geometry,$target,$references)
+            [ManagedGeometryOperands]::Retarget($source,$geometry,$edits,$arrays,$uiScale)
+            [ManagedResolutionFloor]::Apply($geometry,$target,$references,[Action[Mono.Cecil.ModuleDefinition]]{
+                param($module)
+                [ManagedGeometryOperands]::RetargetPickerScale($module)
+            })
         } finally {
             if (Test-Path -LiteralPath $geometry) { Remove-Item -LiteralPath $geometry }
         }
     } else {
-        [ManagedGeometryOperands]::Retarget($source,$target,$edits,$arrays)
+        [ManagedGeometryOperands]::Retarget($source,$target,$edits,$arrays,$uiScale)
     }
     Write-Output "$name $($edits.Count) geometry operands and $($arrays.Count) arrays"
 }

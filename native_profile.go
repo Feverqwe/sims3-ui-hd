@@ -209,7 +209,20 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 		}
 	}
 	if enabled.fix4k {
-		return applyFeaturedPNGDownload(image)
+		image, err = applyFeaturedPNGDownload(image)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if enabled.ui {
+		scale := float32(2)
+		if enabled.uiScale150 {
+			scale = 1.5
+		}
+		image, err = patchComboPopupFrame(image, scale)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return image, nil
 }

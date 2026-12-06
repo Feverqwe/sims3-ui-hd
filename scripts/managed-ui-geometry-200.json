@@ -1,7 +1,17 @@
 {
   "UI.dll": {
+    "System.Void Sims3.UI.CAS.CASCharacter::OnBioTextEditMouseMove(Sims3.UI.WindowBase,Sims3.UI.UIMouseEventArgs)": [[1,"ldc.r4 2",4],[2,"ldc.r4 4",8],[8,"ldc.r4 40",80],[15,"ldc.r4 4",8]],
+    "System.Void Sims3.UI.CAS.CAP.CAPCharacter::OnBioTextEditMouseMove(Sims3.UI.WindowBase,Sims3.UI.UIMouseEventArgs)": [[1,"ldc.r4 2",4],[2,"ldc.r4 4",8],[8,"ldc.r4 40",80],[15,"ldc.r4 4",8]],
+    "System.Void Sims3.UI.Hud.RelationshipsPanel::OnMouseMoveEvent(Sims3.UI.WindowBase,Sims3.UI.UIMouseEventArgs)": [[71,"ldc.r4 2",4]],
+    "Sims3.UI.Tooltip Sims3.UI.Hud.InteractionQueueItem::Sims3.UI.ITooltippable.CreateTooltip(Sims3.SimIFace.Vector2,Sims3.UI.WindowBase,Sims3.SimIFace.Vector2&)": [[80,"ldc.r4 3",6]],
+    "System.Void Sims3.UI.InGameWallController::UpdateScreenSpace(Sims3.UI.InGameWallController/ScreenSpaceStates)": [[35,"ldc.r4 248",496],[39,"ldc.r4 202",404],[48,"ldc.r4 372",744],[53,"ldc.r4 248",496],[57,"ldc.r4 202",404],[65,"ldc.r4 48",96],[74,"ldc.r4 571",1142],[79,"ldc.r4 448",896],[83,"ldc.r4 402",804],[91,"ldc.r4 448",896],[95,"ldc.r4 402",804],[104,"ldc.r4 168",336],[109,"ldc.r4 48",96]],
+    "System.Void Sims3.UI.PlayerProfileController::Init()": [[57,"ldc.r4 5",10]],
+    "System.Void Sims3.UI.CustomContentIcon::.cctor()": [[2,"ldc.r4 21",42.0],[4,"ldc.r4 13",26.0]],
     "System.Void Sims3.UI.TitleDescriptionTooltip::.ctor(System.String,System.String)": [[1,"ldc.i4 180",360]],
     "Sims3.UI.Tooltip Sims3.UI.Hud.CareerPanel::CreateTooltip(Sims3.SimIFace.Vector2,Sims3.UI.WindowBase,Sims3.SimIFace.Vector2&)": [[69,"ldc.i4 300",600],[122,"ldc.i4 300",600],[206,"ldc.i4 300",600],[222,"ldc.i4 300",600],[254,"ldc.i4 300",600]],
     "Sims3.UI.Tooltip Sims3.UI.Hud.ActiveCareerPanel::CreateTooltip(Sims3.SimIFace.Vector2,Sims3.UI.WindowBase,Sims3.SimIFace.Vector2&)": [[56,"ldc.i4 300",600],[75,"ldc.i4 300",600],[112,"ldc.i4 300",600],[123,"ldc.i4 300",600]]
+  },
+  "GameplaySystems.dll": {
+    "System.Void Sims3.UI.View.EnrollmentDialog/EnrollmentDialogRowController::.ctor(Sims3.UI.TableRow,Sims3.UI.TableContainer,Sims3.UI.PhoneSimPicker/SimPickerInfo,Sims3.UI.View.EnrollmentDialog/EnrollmentData)": [[34,"ldc.r4 40",80]]
   }
 }
