@@ -1,8 +1,8 @@
-package main
+package dbpf
 
 import "fmt"
 
-func unpackUIResource(data []byte, size int) ([]byte, error) {
+func unpackRefPack(data []byte, size int) ([]byte, error) {
 	if len(data) < 5 || data[0]&0x3e != 0x10 || data[1] != 0xfb {
 		return nil, fmt.Errorf("invalid RefPack header")
 	}

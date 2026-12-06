@@ -13,9 +13,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"strings"
+
+	"github.com/Feverqwe/sims3-ui-hd/internal/stockgame"
 )
 
 type dlcTexture struct {
@@ -28,49 +28,6 @@ type dlcTexture struct {
 	Tags   []string  `json:"tags,omitempty"`
 	key    [4]uint32
 	hash   [32]byte
-}
-
-var dlcProductName = regexp.MustCompile(`^(EP|SP)[1-9][0-9]*$`)
-
-func isStockDLC(path string) bool {
-	marker, err := os.Stat(filepath.Join(path, "Game", "Bin", "skuversion.txt"))
-	if err != nil || !marker.Mode().IsRegular() {
-		return false
-	}
-	entries, err := os.ReadDir(filepath.Join(path, "GameData", "Shared", "Packages"))
-	return err == nil && slices.ContainsFunc(entries, func(entry os.DirEntry) bool {
-		name := strings.ToLower(entry.Name())
-		return !entry.IsDir() && strings.HasPrefix(name, "fullbuild") && strings.HasSuffix(name, ".package")
-	})
-}
-
-func stockArchivePaths(root string) ([]string, error) {
-	var paths []string
-	for _, directory := range []string{filepath.Join("GameData", "Shared"), "Thumbnails"} {
-		parent := filepath.Join(root, directory)
-		err := filepath.WalkDir(parent, func(path string, entry os.DirEntry, err error) error {
-			if errors.Is(err, os.ErrNotExist) && path == parent {
-				return nil
-			}
-			if err != nil || entry.IsDir() {
-				return err
-			}
-			extension := strings.ToLower(filepath.Ext(path))
-			if extension != ".package" && (extension != ".world" || directory == "Thumbnails") {
-				return nil
-			}
-			if entry.Type()&os.ModeSymlink != 0 {
-				return fmt.Errorf("redirected stock archive %s", path)
-			}
-			paths = append(paths, path)
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
-	}
-	slices.Sort(paths)
-	return paths, nil
 }
 
 func steamThumbnailTypes(exe string) (map[uint32]bool, error) {
@@ -155,27 +112,9 @@ func scanPNGResources(path string, kinds map[uint32]bool, filter func([4]uint32)
 }
 
 func scanDLCStock(game, stockExe string, originals archiveSources, ui, thumbnails bool) ([]string, []dlcTexture, error) {
-	entries, err := os.ReadDir(game)
+	paths, err := stockgame.DLCArchivePaths(game)
 	if err != nil {
 		return nil, nil, err
-	}
-	var paths []string
-	for _, entry := range entries {
-		if !dlcProductName.MatchString(entry.Name()) {
-			continue
-		}
-		product := filepath.Join(game, entry.Name())
-		if !isStockDLC(product) {
-			continue
-		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			return nil, nil, fmt.Errorf("redirected stock product %s", product)
-		}
-		archives, err := stockArchivePaths(product)
-		if err != nil {
-			return nil, nil, err
-		}
-		paths = append(paths, archives...)
 	}
 	if len(paths) == 0 {
 		return nil, nil, nil
@@ -210,7 +149,7 @@ func scanDLCStock(game, stockExe string, originals archiveSources, ui, thumbnail
 			return nil, nil, fmt.Errorf("scan %s: %w", path, err)
 		}
 	}
-	stock, err := stockArchivePaths(game)
+	stock, err := stockgame.ArchivePaths(game)
 	if err != nil {
 		return nil, nil, err
 	}
