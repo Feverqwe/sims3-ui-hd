@@ -91,7 +91,11 @@ func readTextureRecipes(name string) ([]textureRecipe, error) {
 		return nil, err
 	}
 	defer file.Close()
-	reader, err := gzip.NewReader(file)
+	return decodeTextureRecipes(file)
+}
+
+func decodeTextureRecipes(input io.Reader) ([]textureRecipe, error) {
+	reader, err := gzip.NewReader(input)
 	if err != nil {
 		return nil, err
 	}

@@ -84,6 +84,15 @@ func layoutDigest(data []byte) string {
 }
 
 func buildLayoutLayers(game, output string, release []byte, scale string) error {
+	var masks *compactMaskSources
+	if scale == "1.5" {
+		var err error
+		masks, err = newCompactMaskSources(game)
+		if err != nil {
+			return err
+		}
+		defer masks.stock.close()
+	}
 	bundle, err := zip.NewReader(bytes.NewReader(release), int64(len(release)))
 	if err != nil {
 		return err
@@ -153,7 +162,7 @@ func buildLayoutLayers(game, output string, release []byte, scale string) error 
 		if scale == "1.5" {
 			switch key[0] {
 			case layoutResource:
-				data, err = scaleLayoutGeometry(key, stock, data)
+				data, err = scaleLayoutGeometry(key, stock, data, masks)
 				if err != nil {
 					return fmt.Errorf("scaling layout %s: %w", row.Key, err)
 				}

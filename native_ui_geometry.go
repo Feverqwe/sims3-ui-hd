@@ -39,6 +39,14 @@ var nativeUIGeometryHooks = [...]struct {
 	{0x1267000, [5]byte{0x8b, 0x42, 0x0c, 0xff, 0xd0}}, // Embedded browser page zoom.
 	{0x1268000, [5]byte{0x8b, 0x04, 0x24, 0x81, 0x38}}, // Embedded browser default scrollbars.
 	{0xf94a00, [5]byte{0x8b, 0x50, 0x04, 0x8b, 0x46}},  // Legacy color-wheel track geometry.
+	{0x1290000, [5]byte{0x8b, 0x6f, 0x54, 0x8b, 0x08}}, // Nine-slice hit-mask mode.
+	{0x53dfc9, [5]byte{0xf3, 0x0f, 0x10, 0x6e, 0x0c}},  // Nine-slice mask height.
+	{0x53dfee, [5]byte{0xf3, 0x0f, 0x10, 0x46, 0x08}},  // Nine-slice mask width.
+	{0x53e05f, [5]byte{0x8b, 0x01, 0xf3, 0x0f, 0x2a}},  // Mask pointer x.
+	{0x53e0e1, [5]byte{0x8b, 0x41, 0x04, 0xf3, 0x0f}},  // Mask pointer y.
+	{0x129005c, [5]byte{0x8b, 0x4e, 0x54, 0x81, 0xf9}}, // Nine-slice frame dispatch.
+	{0x1290074, [5]byte{0x8b, 0x46, 0x54, 0x3d, 0x02}}, // Nine-slice glow dispatch.
+	{0xf94ab5, [5]byte{0x8b, 0x11, 0xff, 0x52, 0x14}},  // Scrollbar hit-mask dispatch.
 }
 
 func patchNativeUIGeometry150(image []byte) ([]byte, error) {
@@ -76,6 +84,23 @@ func patchNativeUIGeometry150(image []byte) ([]byte, error) {
 		if !found {
 			return nil, fmt.Errorf("missing interface geometry hook at %#x", hook.address)
 		}
+	}
+	// Nine-slice and mode 4 share the drawing math. Test for mode 4 here so
+	// that the compact nine-slice hook can carry its coordinate flag in EBP.
+	for _, site := range [...]struct {
+		address uint32
+		prefix  [9]byte
+	}{
+		{0x53e09c, [9]byte{0x83, 0xfd, 0x02, 0xf3, 0x0f, 0x5c, 0xd7, 0x75, 0x14}},
+		{0x53e123, [9]byte{0x83, 0xfd, 0x02, 0xf3, 0x0f, 0x5c, 0xc6, 0x75, 0x16}},
+	} {
+		offset := int(site.address) - imageBase
+		original := image[offset : offset+len(site.prefix)]
+		if !bytes.Equal(original, site.prefix[:]) {
+			return nil, fmt.Errorf("unexpected mask sampling branch at %#x", site.address)
+		}
+		original[2] = 4
+		original[7] = 0x74
 	}
 	return image, nil
 }

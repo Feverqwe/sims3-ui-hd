@@ -90,6 +90,7 @@
     "System.Void Sims3.UI.CelebrityTooltip::.ctor(System.String,System.UInt32)": [[1,"ldc.i4 200",150]],
     "Sims3.SimIFace.Vector2 Sims3.UI.CelebrityTooltip::ResizeTooltipWidth(System.Int32)": [[16,"ldc.r4 20",15.0]],
     "System.Void Sims3.UI.InfluentialCelebrityTooltip::.ctor(System.String,System.UInt32,System.Int32,System.Int32,System.Int32)": [[1,"ldc.i4 200",150]],
+    "System.Void Sims3.UI.InfluentialCelebrityTooltip::.cctor()": [[0,"ldc.r4 70",52.5]],
     "Sims3.SimIFace.Vector2 Sims3.UI.InfluentialCelebrityTooltip::ResizeTooltipWidth(System.Int32)": [[16,"ldc.r4 20",15.0]],
     "System.Void Sims3.UI.MapTagSimTooltip::.ctor(System.String)": [[5,"ldc.i4 700",525]],
     "System.Void Sims3.UI.MapTagCarTooltip::.ctor(System.String,System.Collections.Generic.List`1<Sims3.SimIFace.ObjectGuid>)": [[54,"ldc.r4 500",375.0],[77,"ldc.r4 500",375.0],[86,"ldc.r4 20",15.0],[155,"ldc.r4 500",375.0],[178,"ldc.r4 500",375.0],[187,"ldc.r4 20",15.0]],

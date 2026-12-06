@@ -12,13 +12,14 @@ import (
 )
 
 const (
-	styleResource  = 0x025c90a6
-	layoutScale150 = 1.5 / 2
+	styleResource        = 0x025c90a6
+	layoutScale150       = 1.5 / 2
+	compactNineSliceMask = "514" // 0x202 in compact-nine-slice-mask.S.
 )
 
 type layoutProperty struct {
-	name, kind, value string
-	start, end        int
+	name, kind, value, key string
+	start, end, drawable   int
 }
 
 var layoutPropertyValue = regexp.MustCompile(`\svalue\s*=\s*(?:"([^"]*)"|'([^']*)')`)
@@ -26,6 +27,7 @@ var layoutPropertyValue = regexp.MustCompile(`\svalue\s*=\s*(?:"([^"]*)"|'([^']*
 func layoutProperties(data []byte) ([]layoutProperty, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	properties := []layoutProperty{}
+	parents := []int{0}
 	for {
 		start := int(decoder.InputOffset())
 		token, err := decoder.Token()
@@ -35,11 +37,29 @@ func layoutProperties(data []byte) ([]layoutProperty, error) {
 		if err != nil {
 			return nil, err
 		}
-		node, ok := token.(xml.StartElement)
-		if !ok || node.Name.Local != "prop" {
+		if _, ok := token.(xml.EndElement); ok {
+			parents = parents[:len(parents)-1]
 			continue
 		}
-		property := layoutProperty{start: start, end: int(decoder.InputOffset())}
+		node, ok := token.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		parent := parents[len(parents)-1]
+		drawable := 0
+		if node.Name.Local == "object" {
+			for _, attr := range node.Attr {
+				if attr.Name.Local == "cls" && attr.Value == "StdDrawable" {
+					drawable = start + 1
+					break
+				}
+			}
+		}
+		parents = append(parents, drawable)
+		if node.Name.Local != "prop" {
+			continue
+		}
+		property := layoutProperty{start: start, end: int(decoder.InputOffset()), drawable: parent}
 		for _, attr := range node.Attr {
 			switch attr.Name.Local {
 			case "name":
@@ -48,6 +68,8 @@ func layoutProperties(data []byte) ([]layoutProperty, error) {
 				property.kind = attr.Value
 			case "value":
 				property.value = attr.Value
+			case "key":
+				property.key = attr.Value
 			}
 		}
 		properties = append(properties, property)
@@ -69,7 +91,7 @@ var scalableLayoutProperties = map[string]string{
 	"Horizontal-MaxWidth": "float", "Vertical-MaxHeight": "float",
 }
 
-func scaleLayoutGeometry(key [4]uint32, stock, hd []byte) ([]byte, error) {
+func scaleLayoutGeometry(key [4]uint32, stock, hd []byte, masks *compactMaskSources) ([]byte, error) {
 	// The Style Guide keeps its stock geometry. Its altered scales compensate
 	// for the physical density of the texture backing.
 	if key == [4]uint32{layoutResource, 0, 0x0a5e033d, 0x7797bde8} {
@@ -86,6 +108,12 @@ func scaleLayoutGeometry(key [4]uint32, stock, hd []byte) ([]byte, error) {
 	if len(original) != len(doubled) {
 		return nil, fmt.Errorf("stock and HD layout property counts differ")
 	}
+	maskKeys := make(map[int]string)
+	for _, property := range doubled {
+		if property.drawable != 0 && property.name == "HitMask" && property.key != "" {
+			maskKeys[property.drawable] = strings.ToLower(property.key)
+		}
+	}
 	var layout bytes.Buffer
 	last := 0
 	for i, property := range doubled {
@@ -94,12 +122,25 @@ func scaleLayoutGeometry(key [4]uint32, stock, hd []byte) ([]byte, error) {
 			return nil, fmt.Errorf("stock and HD layout properties differ at %s", property.name)
 		}
 		kind, scalable := scalableLayoutProperties[property.name]
-		if property.value == before.value || !scalable || kind != property.kind {
+		var scaled string
+		maskKey := maskKeys[property.drawable]
+		switch {
+		case property.name == "ScaleType" && property.value == "2" && maskKey != "":
+			doubled, err := masks.isDoubled(maskKey)
+			if err != nil {
+				return nil, err
+			}
+			if !doubled {
+				continue
+			}
+			scaled = compactNineSliceMask
+		case property.value != before.value && scalable && kind == property.kind:
+			scaled, err = scaleLayoutValue(before, property)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", property.name, err)
+			}
+		default:
 			continue
-		}
-		scaled, err := scaleLayoutValue(before, property)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", property.name, err)
 		}
 		match := layoutPropertyValue.FindSubmatchIndex(hd[property.start:property.end])
 		if match == nil {

@@ -24,6 +24,7 @@ assemble native-hud-buttons hud
 assemble native-compound-sheets sheets
 assemble native-standard-slider slider
 assemble legacy-slider-atlas legacy-slider
+assemble compact-nine-slice-mask compact-mask
 assemble frame-preferred-size preferred
 assemble frame-preferred-size layout --defsym PROJECT_LAYOUT=1 --defsym PREVIOUS_PREFERRED=0x128e000
 assemble dialog-slice-scale dialog
@@ -46,5 +47,6 @@ assemble browser-scrollbar-view browser-view -I "$temp"
 ld -m elf_i386 --section-start=.text=0x12bb000 -e 0x12bb000 \
     -o "$temp/ui-geometry.elf" "$temp/entry.o" "$temp/checkbox.o" "$temp/hud.o" \
     "$temp/sheets.o" "$temp/slider.o" "$temp/preferred.o" "$temp/layout.o" "$temp/dialog.o" "$temp/button.o" \
-    "$temp/scrollbar.o" "$temp/fallback.o" "$temp/browser-zoom.o" "$temp/browser-view.o" "$temp/legacy-slider.o"
+    "$temp/scrollbar.o" "$temp/fallback.o" "$temp/browser-zoom.o" "$temp/browser-view.o" \
+    "$temp/legacy-slider.o" "$temp/compact-mask.o"
 objcopy --only-section=.text -O binary "$temp/ui-geometry.elf" "$output"
