@@ -178,21 +178,7 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 				return nil, err
 			}
 		}
-		// At ×1.5 the geometry section occupies the slot used by the minimum
-		// resolution hook at ×2. Place the fixed-address performance helpers first.
-		if enabled.uiScale150 && enabled.performance {
-			image, err = patchNativePerformance(image)
-			if err != nil {
-				return nil, err
-			}
-		}
 		image, err = patchMinimumResolution(image, height)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if enabled.performance && !enabled.uiScale150 {
-		image, err = patchNativePerformance(image)
 		if err != nil {
 			return nil, err
 		}
@@ -221,6 +207,12 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 			scale = 1.5
 		}
 		image, err = patchComboPopupFrame(image, scale)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if enabled.performance {
+		image, err = patchStableRouting(image)
 		if err != nil {
 			return nil, err
 		}
