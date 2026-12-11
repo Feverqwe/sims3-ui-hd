@@ -96,6 +96,10 @@ func loadInstallation(game, profile, stockExe string) (installation, string, err
 		wrapper != nil && (!validHash(wrapper.SHA) || state.Options.D3D9On12) {
 		return installation{}, "", errors.New("the saved DXVK installation record is invalid")
 	}
+	if water := state.Files.WaterRoute; water != nil &&
+		(!state.Options.Performance || !validHash(water.SHA) || water.Original != "") {
+		return installation{}, "", errors.New("the saved water route library record is invalid")
+	}
 	if _, err := installFiles(state.Files); err != nil {
 		return installation{}, "", err
 	}
@@ -197,6 +201,11 @@ func reconcile(game, profile, build, priorHash string, prior, next installation,
 	if wrapper.target != "" {
 		result.transfers = append(result.transfers, wrapper)
 	}
+	water, err := planWaterRoute(game, build, prior.Files.WaterRoute, next.Files.WaterRoute)
+	if err != nil {
+		return plan{}, nil, err
+	}
+	result.transfers = append(result.transfers, water...)
 	for _, key := range slices.Sorted(maps.Keys(desired)) {
 		row := desired[key]
 		before, owned := old[key]
@@ -316,6 +325,9 @@ func reconcile(game, profile, build, priorHash string, prior, next installation,
 		next.Files.Exe.Source = ""
 		if next.Files.DXVK != nil {
 			next.Files.DXVK = &artifact{SHA: next.Files.DXVK.SHA}
+		}
+		if next.Files.WaterRoute != nil {
+			next.Files.WaterRoute = &artifact{SHA: next.Files.WaterRoute.SHA}
 		}
 		data, err := json.Marshal(next)
 		if err != nil {

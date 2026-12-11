@@ -1,0 +1,250 @@
+.intel_syntax noprefix
+.text
+
+.set image_base, 0x12c4000
+.set loader_state, 0x12c5000
+.set cached_water, 0x12c5004
+.set cached_candidate, 0x12c5008
+.set cached_candidate_type, 0x12c500c
+.set cached_log_explicit, 0x12c5010
+.set cached_log_implicit, 0x12c5014
+.set cached_log_primary, 0x12c5018
+.set cached_log_fallback, 0x12c501c
+.set cached_log_lot, 0x12c5020
+.set cached_log_manager, 0x12c5024
+.set cached_local_loop, 0x12c5028
+
+.set get_proc_address, 0xf95104
+.set get_module_handle, 0xf95108
+.set set_last_error, 0xf95114
+.set create_thread, 0xf95244
+.set get_last_error, 0xf95380
+.set close_handle, 0xf95398
+
+.macro push_address label
+    .byte 0x68
+    .long image_base + (\label - water_dispatch)
+.endm
+
+.macro dispatch_route cached, original
+    mov eax, [\cached]
+    test eax, eax
+    jnz 2f
+    cmp dword ptr [loader_state], 0
+    jne 1f
+    pushfd
+    pushad
+    call start_go
+    popad
+    popfd
+1:
+    .byte 0xe9
+    .long \original - (image_base + (. - water_dispatch) + 4)
+2:
+    jmp eax
+.endm
+
+.macro resolve_route name, cached
+    push_address \name
+    push esi
+    call dword ptr [get_proc_address]
+    mov [\cached], eax
+.endm
+
+.macro stock_jump original
+    .byte 0xe9
+    .long \original - (image_base + (. - water_dispatch) + 4)
+.endm
+
+// Leave the caller's stack and thiscall receiver in place.
+water_dispatch:
+    dispatch_route cached_water, 0x620560
+
+.org 0x30, 0x90
+candidate_dispatch:
+    dispatch_route cached_candidate, 0x667db0
+
+.org 0x60, 0x90
+candidate_type_dispatch:
+    dispatch_route cached_candidate_type, 0x6685b0
+
+.org 0x90, 0x90
+start_go:
+    xor eax, eax
+    mov edx, 1
+    lock cmpxchg [loader_state], edx
+    jne busy
+    push ebp
+    mov ebp, esp
+    push ebx
+    sub esp, 512
+    and esp, -16
+    fxsave [esp]
+    call dword ptr [get_last_error]
+    mov ebx, eax
+    push 0
+    push 0
+    push 0
+    push_address load_go
+    push 0
+    push 0
+    call dword ptr [create_thread]
+    test eax, eax
+    jz thread_failed
+    push eax
+    call dword ptr [close_handle]
+    jmp restore_caller
+thread_failed:
+    mov dword ptr [loader_state], 2
+restore_caller:
+    push ebx
+    call dword ptr [set_last_error]
+    fxrstor [esp]
+    lea esp, [ebp - 4]
+    pop ebx
+    pop ebp
+busy:
+    ret
+
+load_go:
+    push ebx
+    push esi
+    push_address kernel_name
+    call dword ptr [get_module_handle]
+    test eax, eax
+    jz done
+    push_address load_name
+    push eax
+    call dword ptr [get_proc_address]
+    test eax, eax
+    jz done
+
+    // Resolve only in the executable directory and the Windows system path.
+    push 0xa00
+    push 0
+    push_address dll_name
+    call eax
+    test eax, eax
+    jz done
+    mov esi, eax
+
+    push_address ready_name
+    push esi
+    call dword ptr [get_proc_address]
+    test eax, eax
+    jz candidate_export
+    call eax
+    cmp eax, 1
+    jne candidate_export
+    push_address water_name
+    push esi
+    call dword ptr [get_proc_address]
+    mov ebx, eax
+    mov [cached_water], ebx
+
+candidate_export:
+    resolve_route candidate_name, cached_candidate
+    resolve_route candidate_type_name, cached_candidate_type
+    resolve_route log_explicit_name, cached_log_explicit
+    resolve_route log_implicit_name, cached_log_implicit
+    resolve_route log_primary_name, cached_log_primary
+    resolve_route log_fallback_name, cached_log_fallback
+    resolve_route log_lot_name, cached_log_lot
+    resolve_route log_manager_name, cached_log_manager
+    resolve_route local_loop_name, cached_local_loop
+done:
+    mov dword ptr [loader_state], 2
+    pop esi
+    pop ebx
+    xor eax, eax
+    ret 4
+
+kernel_name:
+    .asciz "kernel32.dll"
+load_name:
+    .asciz "LoadLibraryExW"
+water_name:
+    .asciz "StandWaterPath"
+ready_name:
+    .asciz "StandWaterReady"
+candidate_name:
+    .asciz "FocusedRouteCandidateScan"
+candidate_type_name:
+    .asciz "FocusedRouteCandidateHasType"
+log_explicit_name:
+    .asciz "RouteLogExplicit"
+log_implicit_name:
+    .asciz "RouteLogImplicit"
+log_primary_name:
+    .asciz "RouteLogPrimary"
+log_fallback_name:
+    .asciz "RouteLogFallback"
+log_lot_name:
+    .asciz "RouteLogLotTransition"
+log_manager_name:
+    .asciz "RouteLogManager"
+local_loop_name:
+    .asciz "RouteLocalTransitionLoop"
+dll_name:
+    .short 'S','i','m','s','3','U','I','H','D','R','o','u','t','e','.','d','l','l',0
+
+.org 0x400, 0x90
+    dispatch_route cached_log_explicit, image_base + 0x500
+.org 0x430, 0x90
+    dispatch_route cached_log_implicit, image_base + 0x510
+.org 0x460, 0x90
+    dispatch_route cached_log_primary, 0x661b50
+.org 0x490, 0x90
+    dispatch_route cached_log_fallback, 0x661b50
+.org 0x4c0, 0x90
+    dispatch_route cached_log_lot, 0x61e500
+.org 0x500, 0x90
+    push ebp
+    mov ebp, esp
+    and esp, -16
+    stock_jump 0x7642c6
+.org 0x510, 0x90
+    sub esp, 0x58
+    xorps xmm0, xmm0
+    stock_jump 0x7641d6
+.org 0x520, 0x90
+    sub esp, 0xd8
+    stock_jump 0x82c6e6
+.org 0x540, 0x90
+    dispatch_route cached_log_manager, image_base + 0x520
+
+.org 0x580, 0x90
+    mov eax, [cached_local_loop]
+    test eax, eax
+    jnz local_loaded
+    cmp dword ptr [loader_state], 0
+    jne local_stock
+    pushfd
+    pushad
+    call start_go
+    popad
+    popfd
+local_stock:
+    mov eax, [edi + 0x18]
+    mov ecx, [eax + 0x14]
+    stock_jump 0x61e648
+local_loaded:
+    mov ecx, esp
+    push edi
+    push ebp
+    push ecx
+    call eax
+    add esp, 12
+    mov esi, eax
+    mov ebx, edx
+    stock_jump 0x61e7d9
+
+// Start the optional library after the world-load handler sets its flags.
+.org 0x5c0, 0x90
+world_load_preload:
+    pushfd
+    pushad
+    call start_go
+    popad
+    popfd
+    stock_jump 0x836190

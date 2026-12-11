@@ -1,6 +1,6 @@
 # The Sims 3 UI HD
 
-A larger, sharper interface for playing The Sims 3 at 1080p and higher. Choose an interface scale and use HD artwork and thumbnails.
+A larger, sharper interface for The Sims 3 at 1080p and higher, with fixes for high-resolution texture loading and slow route searches.
 
 [Download from GitHub Releases](https://github.com/Feverqwe/sims3-ui-hd/releases) · [Join the Discord](https://discord.gg/PHmyWuBHj)
 
@@ -8,11 +8,28 @@ A larger, sharper interface for playing The Sims 3 at 1080p and higher. Choose a
 
 ## What it does
 
-- **Adjustable interface scale.** Enlarges menus, panels, text and controls. Both scales use the same HD artwork for icons, buttons and frames.
-- **×2 thumbnails.** Sharpens Sim portraits, catalog thumbnails and newly generated household and lot previews. Existing saves and their previews still work.
-- **4K memory fix.** Addresses a PNG decoding leak that can cause missing textures and crashes. It also keeps incomplete Store thumbnails out of the cache.
-- **Optional tweaks.** Hide in-game Store offers, use offline mode, skip the intro movies, cap the game at 120 FPS or randomize the startup loading screen and tips.
-- **Graphics API.** Use Direct3D 9, experimental Direct3D 12 via D3D9On12, or Vulkan via DXVK.
+| Component | What changes in the game |
+| --- | --- |
+| **Interface scale** | Makes menus, panels, text and controls larger while keeping the original layout and proportions. It also corrects tooltip spacing and the clickable areas of scaled controls. Choose ×1.5 at 1080p or higher, or ×2 at 1440p or higher. |
+| **HD interface artwork** | Both interface scales use the same higher-resolution icons, buttons, frames and other artwork for the base game and installed packs. |
+| **×2 thumbnails** | Doubles the resolution of Sim portraits, catalog thumbnails and newly generated household and lot previews. Existing saves and previews remain readable. The thumbnail upgrade can be enabled separately from the HD interface. |
+| **High-resolution memory fix** | Fixes a PNG decoding leak that can cause missing textures and crashes. Incomplete Store thumbnail downloads stay out of the cache. |
+| **Game performance optimizations** | Speeds up selected local route searches and fixes repeated failed approaches at several Isla Paradiso ports. See [Routing improvements](#routing-improvements). |
+| **No Store** | Hides in-game Store offers, notifications, purchase controls and the Sims 4 ad in the main menu. Installed worlds and items remain available. |
+| **Offline mode** | Disables the game's connections to its online services. Steam manages its own connection. |
+| **Skip intro movies** | Skips the opening videos and keeps the regular loading screen. |
+| **120 FPS cap** | Limits the game to 120 frames per second. |
+| **Random loading screen and tips** | Varies the loading theme and tips at startup. |
+| **Graphics API** | Choose Direct3D 9 (default), experimental Direct3D 12 via D3D9On12, or Vulkan via DXVK. |
+
+### Routing improvements
+
+- **Dry approaches at three ports.** At `9_PortKahale`, `4_PortIchtaca` and `112_Port`, eligible walking requests can use a dry approach validated against the current scene. This avoids repeated searches through entrances that the Sim cannot use for that request. If the approach is blocked, the game falls back to its normal search.
+- **Stair transitions at `111_Port`.** A retry can recover a valid stair connection when the current stair and its clearance allow it.
+- **Faster local search queue.** Qualifying searches spend less time maintaining the queue of candidate steps. Candidates with the same priority stay in the original order.
+- **Faster passability checks.** The planner computes the grid cells for a path segment more efficiently before checking whether the segment is passable.
+
+These changes target simulation pauses caused by route planning. The benefit varies by route and scene. The optimizations are enabled by default and can be toggled under **Advanced options → Game fixes → Game performance optimizations**.
 
 ## Compatibility
 
@@ -24,7 +41,9 @@ A larger, sharper interface for playing The Sims 3 at 1080p and higher. Choose a
 2. Open Setup and confirm the detected Steam installation. Under **Advanced options**, choose ×1.5 for 1920×1080 or higher, or ×2 for 2560×1440 or higher. The interface and thumbnail upgrades can be enabled independently.
 3. Select **Install**, then start the game through Steam.
 
-Generating missing HD textures requires an internet connection for the initial downloads and a CUDA-capable NVIDIA GPU. With a complete texture cache, Setup can install offline unless you select DXVK, which checks GitHub for the latest stable release. See the [Setup guide](installer/README.md) for cache import, configuration and removal.
+Generating missing HD textures requires an internet connection for the initial downloads and a CUDA-capable NVIDIA GPU. With a complete texture cache, Setup can install offline unless you select DXVK, which checks GitHub for the latest stable release.
+
+Reopen Setup and choose **Configure** to change components. **Remove mod** restores the original game files and keeps the texture cache and other mods. Setup hides its own package from the startup mod notice when the HD interface or No Store is installed. See the [Setup guide](installer/README.md) for cache import, configuration and removal.
 
 ## Development
 

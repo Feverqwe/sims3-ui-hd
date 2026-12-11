@@ -2,11 +2,13 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^(?:dev|v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]+)?)$')][string]$Version,
     [Parameter(Mandatory)][string]$QtRoot,
-    [Parameter(Mandatory)][string]$Output
+    [Parameter(Mandatory)][string]$Output,
+    [string]$WaterRouteDLL
 )
 
 $ErrorActionPreference = 'Stop'
 $outputFile = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+if ($WaterRouteDLL) { $WaterRouteDLL = (Resolve-Path -LiteralPath $WaterRouteDLL).Path }
 $temp = Join-Path ([IO.Path]::GetTempPath()) "sims3uihd-ci-$([Guid]::NewGuid())"
 New-Item -ItemType Directory -Path $temp | Out-Null
 Push-Location (Join-Path $PSScriptRoot '..')
@@ -22,7 +24,7 @@ try {
         throw "Expected embedded version $Version, got $actual."
     }
 
-    & (Join-Path $PSScriptRoot 'package.ps1') -Backend $backend -QtRoot $QtRoot -Output $outputFile
+    & (Join-Path $PSScriptRoot 'package.ps1') -Backend $backend -QtRoot $QtRoot -Output $outputFile -WaterRouteDLL $WaterRouteDLL
     $runtime = Join-Path $temp 'runtime'
     $extract = Start-Process -FilePath $outputFile -Wait -PassThru -ArgumentList @('--extract-to', ('"{0}"' -f $runtime))
     if ($extract.ExitCode -ne 0) { throw 'Could not extract the portable installer.' }
@@ -37,6 +39,11 @@ try {
         if ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $runtime $name)).Hash -cne $expected) {
             throw "The self-contained installer contains a different $name."
         }
+    }
+    if ($WaterRouteDLL -and
+        (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $runtime 'Sims3UIHDRoute.dll')).Hash -cne
+        (Get-FileHash -Algorithm SHA256 -LiteralPath $WaterRouteDLL).Hash) {
+        throw 'The self-contained installer contains a different water route library.'
     }
 
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $outputFile).Hash.ToLowerInvariant()

@@ -2,6 +2,7 @@
 param(
     [string]$Output = (Join-Path $PSScriptRoot "../work/Sims3UIHD-Setup.exe"),
     [Parameter(Mandatory)] [string]$Backend,
+    [string]$WaterRouteDLL,
     [string]$QtRoot = $env:QT_ROOT_DIR,
     [string]$Generator = 'MinGW Makefiles'
 )
@@ -31,6 +32,9 @@ try {
     $bootstrap = Join-Path $temp 'bootstrap'
     New-Item -ItemType Directory -Path $stage, $bootstrap | Out-Null
     Copy-Item -LiteralPath $Backend -Destination (Join-Path $stage 'app.exe')
+    if ($WaterRouteDLL) {
+        Copy-Item -LiteralPath $WaterRouteDLL -Destination (Join-Path $stage 'Sims3UIHDRoute.dll')
+    }
     foreach ($name in @('setup.json', 'THIRD-PARTY.txt', 'setup.ico', 'screenshot.jpg')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stage
     }

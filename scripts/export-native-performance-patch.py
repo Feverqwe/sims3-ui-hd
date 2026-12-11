@@ -207,6 +207,36 @@ def encode(blob):
     return base64.b64encode(blob).decode("ascii")
 
 
+def add_segment_cells(payload, reference, tested):
+    address, hook = 0x12c3000, 0x6277ff
+    before = bytes.fromhex("f30f1088b4000000")
+    for image in (reference, tested):
+        rva, _, text, _ = image[".text"]
+        offset = hook - IMAGE_BASE - rva
+        if text[offset:offset+len(before)] != before:
+            raise ValueError("unexpected Steam segment cell instructions")
+    rva, _, constants, _ = reference[".rdata"]
+    for va, bits in ((0xfcc24c, 0x43800000), (0x107a538, 0x3f800000), (0x108af84, 0x3b800000)):
+        if struct.unpack_from("<I", constants, va - IMAGE_BASE - rva)[0] != bits:
+            raise ValueError(f"unexpected Steam segment cell constant at {va:#x}")
+    source = Path(__file__).resolve().parents[1] / "patches/route-segment-cells.S"
+    with tempfile.TemporaryDirectory() as temp:
+        obj, binary = Path(temp) / "segment.o", Path(temp) / "segment.bin"
+        subprocess.run(["llvm-mc", "-triple=i386-pc-linux-gnu", "-filetype=obj",
+                        f"-defsym=HELPER={address:#x}", str(source), "-o", str(obj)], check=True)
+        subprocess.run(["llvm-objcopy", "-O", "binary", "-j", ".text", str(obj), str(binary)], check=True)
+        code = binary.read_bytes()
+    if not 0 < len(code) <= 0x1000:
+        raise ValueError("segment cell code does not fit its section")
+    jump = struct.pack("<Bi", 0xe9, address - hook - 5)
+    if any(edit["address"] < hook + len(before) and
+           hook < edit["address"] + len(base64.b64decode(edit["before"])) for edit in payload["edits"]):
+        raise ValueError("the performance patch already edits the segment cell hook")
+    payload["edits"].append({"address": hook, "before": encode(before), "after": encode(jump + before[5:])})
+    payload["edits"].sort(key=lambda edit: edit["address"])
+    payload["sections"].append({"name": ".segcell", "address": address, "flags": 0x60000020, "data": encode(code)})
+
+
 def code_edits(reference, tested):
     base, flags, before, length = reference
     assert (base, flags, len(before), length) == (tested[0], tested[1], len(tested[2]), tested[3])
@@ -247,6 +277,7 @@ def main():
         sections.append({"name": name, "address": IMAGE_BASE + rva, "flags": flags, "data": encode(data[:length])})
     payload = {"edits": code_edits(reference[".text"], tested[".text"]),
                "sections": sorted(sections, key=lambda section: section["address"])}
+    add_segment_cells(payload, reference, tested)
     with args.output.open("wb") as stream, gzip.GzipFile(filename="", mode="wb", fileobj=stream, mtime=0) as zipped:
         zipped.write((json.dumps(payload, separators=(",", ":")) + "\n").encode("ascii"))
 

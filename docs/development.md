@@ -14,6 +14,17 @@ go build -trimpath -o work/scratch/setup-backend.exe .
 
 The build writes `work/Sims3UIHD-Setup.exe` by default. Its sibling `work/Sims3UIHDCache` is the default cache. Use `-Output` to write the EXE elsewhere.
 
+Release builds bundle the Windows x86 Go library for water routing. To include it in a manual build, run the following command in WSL with the MinGW-w64 i686 Win32 compiler available. Pass `-WaterRouteDLL work/scratch/Sims3UIHDRoute.dll` to `package.ps1`.
+
+```sh
+GOOS=windows GOARCH=386 CGO_ENABLED=1 CC=i686-w64-mingw32-gcc-win32 \
+  go build -trimpath -buildmode=c-shared -ldflags="-s -w -extldflags=-static" \
+  -o work/scratch/Sims3UIHDRoute.dll ./cmd/route-water
+```
+
+Use `-tags routewaterdebug` to enable `route.jsonl` beside the routing DLL.
+For a diagnostic executable that logs the stock planner, add `-fix-performance -log-native-routes` to `build-native-profile` and pair the result with the diagnostic DLL. Look for route records with `engine` set to `stock`.
+
 For development, `backend.exe setup prepare-inference` prepares portable Python and the image-processing dependencies in the selected cache. `backend.exe setup prepare-model` verifies or downloads IllustrationJaNai to the same cache. Both commands accept `-cache`.
 
 ## Checks

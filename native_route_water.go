@@ -1,0 +1,150 @@
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+)
+
+const (
+	routeWaterLoaderAddress = 0x12c4000
+	routeWaterStateAddress  = 0x12c5000
+	routeCandidateDispatch  = routeWaterLoaderAddress + 0x30
+	routeTypeDispatch       = routeWaterLoaderAddress + 0x60
+	routeWaterWorldLoad     = routeWaterLoaderAddress + 0x5c0
+)
+
+// Windows x86 .text from patches/route-water-loader.S.
+const routeWaterLoader = "a104502c0185c07517833d00502c010075099c60e877000000619de940c535" +
+	"ffffe09090909090909090909090909090a108502c0185c07517833d00502c" +
+	"010075099c60e847000000619de9603d3affffe09090909090909090909090" +
+	"909090a10c502c0185c07517833d00502c010075099c60e817000000619de9" +
+	"30453affffe0909090909090909090909090909031c0ba01000000f00fb115" +
+	"00502c0175555589e55381ec0002000083e4f00fae0424ff158053f90089c3" +
+	"6a006a006a0068f7402c016a006a00ff154452f90085c0740950ff159853f9" +
+	"00eb0ac70500502c010200000053ff151451f9000fae0c248d65fc5b5dc353" +
+	"56680d422c01ff150851f90085c00f84f0000000681a422c0150ff150451f9" +
+	"0085c00f84dc00000068000a00006a006801432c01ffd085c00f84c6000000" +
+	"89c66838422c0156ff150451f90085c0741bffd083f80175146829422c0156" +
+	"ff150451f90089c3891d04502c016848422c0156ff150451f900a308502c01" +
+	"6862422c0156ff150451f900a30c502c01687f422c0156ff150451f900a310" +
+	"502c016890422c0156ff150451f900a314502c0168a1422c0156ff150451f9" +
+	"00a318502c0168b1422c0156ff150451f900a31c502c0168c2422c0156ff15" +
+	"0451f900a320502c0168d8422c0156ff150451f900a324502c0168e8422c01" +
+	"56ff150451f900a328502c01c70500502c01020000005e5b31c0c204006b65" +
+	"726e656c33322e646c6c004c6f61644c696272617279457857005374616e64" +
+	"576174657250617468005374616e645761746572526561647900466f637573" +
+	"6564526f75746543616e6469646174655363616e00466f6375736564526f75" +
+	"746543616e6469646174654861735479706500526f7574654c6f674578706c" +
+	"6963697400526f7574654c6f67496d706c6963697400526f7574654c6f6750" +
+	"72696d61727900526f7574654c6f6746616c6c6261636b00526f7574654c6f" +
+	"674c6f745472616e736974696f6e00526f7574654c6f674d616e6167657200" +
+	"526f7574654c6f63616c5472616e736974696f6e4c6f6f7000530069006d00" +
+	"73003300550049004800440052006f007500740065002e0064006c006c0000" +
+	"00909090909090909090909090909090909090909090909090909090909090" +
+	"90909090909090909090909090909090909090909090909090909090909090" +
+	"90909090909090909090909090909090909090909090909090909090909090" +
+	"90909090909090909090909090909090909090909090909090909090909090" +
+	"90909090909090909090909090909090909090909090909090909090909090" +
+	"90909090909090909090909090909090909090909090909090909090909090" +
+	"90909090909090909090909090909090909090909090909090909090909090" +
+	"90a110502c0185c07517833d00502c010075099c60e877fcffff619de9e000" +
+	"0000ffe09090909090909090909090909090a114502c0185c07517833d0050" +
+	"2c010075099c60e847fcffff619de9c0000000ffe090909090909090909090" +
+	"90909090a118502c0185c07517833d00502c010075099c60e817fcffff619d" +
+	"e9d0d639ffffe09090909090909090909090909090a11c502c0185c0751783" +
+	"3d00502c010075099c60e8e7fbffff619de9a0d639ffffe090909090909090" +
+	"90909090909090a120502c0185c07517833d00502c010075099c60e8b7fbff" +
+	"ff619de920a035ffffe0909090909090909090909090909090909090909090" +
+	"9090909090909090905589e583e4f0e9bbfd49ff909090909083ec580f57c0" +
+	"e9bbfc49ff909090909081ecd8000000e9bb8156ff90909090909090909090" +
+	"9090909090909090909090a124502c0185c07517833d00502c010075099c60" +
+	"e837fbffff619de9c0ffffffffe09090909090909090909090909090909090" +
+	"90909090909090909090909090a128502c0185c0751d833d00502c01007509" +
+	"9c60e8f7faffff619d8b47188b4814e9a2a035ff89e1575551ffd083c40c89" +
+	"c689d3e920a235ff909090909090909c60e8c9faffff619de9c21b57ff"
+
+func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, error) {
+	type routeTransfer struct {
+		site, stock, replacement int
+		opcode                   byte
+	}
+	type routeEntry struct {
+		site, replacement int
+		prefix            [6]byte
+	}
+	var transfers []routeTransfer
+	if routing.waterRoute {
+		transfers = append(transfers,
+			routeTransfer{0x671afd, 0x620560, routeWaterLoaderAddress, 0xe8},
+			routeTransfer{0x8353fa, 0x836190, routeWaterWorldLoad, 0xe9},
+		)
+	}
+	if routing.focusedRouteFilters {
+		transfers = append(transfers,
+			routeTransfer{0x66b0d8, 0x667db0, routeCandidateDispatch, 0xe8},
+			routeTransfer{0x66c28c, 0x6685b0, routeTypeDispatch, 0xe8},
+			routeTransfer{0x66c3bc, 0x6685b0, routeTypeDispatch, 0xe8},
+			routeTransfer{0x6688d6, 0x6685b0, routeTypeDispatch, 0xe9},
+		)
+	}
+	var entries []routeEntry
+	if routing.nativeRouteLog {
+		transfers = append(transfers,
+			routeTransfer{0x81bf79, 0x661b50, routeWaterLoaderAddress + 0x460, 0xe8},
+			routeTransfer{0x81c67a, 0x661b50, routeWaterLoaderAddress + 0x490, 0xe8},
+			routeTransfer{0x632c1a, 0x61e500, routeWaterLoaderAddress + 0x4c0, 0xe8},
+			routeTransfer{0x633594, 0x61e500, routeWaterLoaderAddress + 0x4c0, 0xe8},
+		)
+		entries = []routeEntry{
+			{0x7642c0, routeWaterLoaderAddress + 0x400, [6]byte{0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf0}},
+			{0x7641d0, routeWaterLoaderAddress + 0x430, [6]byte{0x83, 0xec, 0x58, 0x0f, 0x57, 0xc0}},
+			{0x82c6e0, routeWaterLoaderAddress + 0x540, [6]byte{0x81, 0xec, 0xd8, 0, 0, 0}},
+		}
+	}
+	if routing.localRouteLoop {
+		entries = append(entries, routeEntry{0x61e642, routeWaterLoaderAddress + 0x580,
+			[6]byte{0x8b, 0x47, 0x18, 0x8b, 0x48, 0x14}})
+	}
+
+	for _, entry := range entries {
+		at := entry.site - imageBase
+		if at+len(entry.prefix) > len(image) || !bytes.Equal(image[at:at+len(entry.prefix)], entry.prefix[:]) {
+			return nil, fmt.Errorf("unexpected Steam planner entry at %#x", entry.site)
+		}
+	}
+	for _, transfer := range transfers {
+		offset := transfer.site - imageBase
+		if offset+5 > len(image) || image[offset] != transfer.opcode ||
+			binary.LittleEndian.Uint32(image[offset+1:]) != uint32(transfer.stock-transfer.site-5) {
+			return nil, fmt.Errorf("unexpected Steam routing instruction at %#x", transfer.site)
+		}
+	}
+
+	loader, err := hex.DecodeString(routeWaterLoader)
+	if err != nil {
+		return nil, err
+	}
+	image, codeAddress, _, err := appendPESection(image, loader, ".watergo", 0x60000020)
+	if err != nil {
+		return nil, err
+	}
+	image, stateAddress, _, err := appendPESection(image, make([]byte, 44), ".waterst", 0xc0000040)
+	if err != nil {
+		return nil, err
+	}
+	if codeAddress != routeWaterLoaderAddress || stateAddress != routeWaterStateAddress {
+		return nil, fmt.Errorf("cannot place the Steam routing loader at its required addresses")
+	}
+	for _, transfer := range transfers {
+		offset := transfer.site - imageBase
+		binary.LittleEndian.PutUint32(image[offset+1:], uint32(transfer.replacement-transfer.site-5))
+	}
+	for _, entry := range entries {
+		offset := entry.site - imageBase
+		image[offset], image[offset+5] = 0xe9, 0x90
+		binary.LittleEndian.PutUint32(image[offset+1:], uint32(entry.replacement-entry.site-5))
+	}
+	return image, nil
+}

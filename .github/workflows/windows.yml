@@ -9,7 +9,35 @@ permissions:
   contents: read
 
 jobs:
+  water-route:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the Windows x86 routing library
+        env:
+          GOOS: windows
+          GOARCH: '386'
+          CGO_ENABLED: '1'
+          CC: i686-w64-mingw32-gcc-win32
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686-win32
+          mkdir -p dist
+          go build -trimpath -buildmode=c-shared -ldflags="-s -w -extldflags=-static" -o dist/Sims3UIHDRoute.dll ./cmd/route-water
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sims3-ui-hd-water-route
+          path: dist/Sims3UIHDRoute.dll
+          if-no-files-found: error
+
   installer:
+    needs: water-route
     runs-on: windows-latest
     env:
       CGO_ENABLED: '0'
@@ -30,6 +58,10 @@ jobs:
       - name: Prepare Qt and MinGW
         shell: pwsh
         run: ./installer/ci-qt.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'qt-kit')
+      - uses: actions/download-artifact@v4
+        with:
+          name: sims3-ui-hd-water-route
+          path: dist
       - name: Build and verify the portable installer
         shell: pwsh
         env:
@@ -37,7 +69,7 @@ jobs:
         run: |
           $qt = Join-Path $env:RUNNER_TEMP 'qt-kit'
           $env:Path = "$(Join-Path $qt 'bin');$(Join-Path $qt 'Tools/mingw1310_64/bin');$env:Path"
-          ./installer/ci-build.ps1 -Version $env:BUILD_VERSION -QtRoot $qt -Output dist/Sims3UIHD-Setup.exe
+          ./installer/ci-build.ps1 -Version $env:BUILD_VERSION -QtRoot $qt -Output dist/Sims3UIHD-Setup.exe -WaterRouteDLL dist/Sims3UIHDRoute.dll
       - uses: actions/upload-artifact@v4
         with:
           name: sims3-ui-hd-windows-installer

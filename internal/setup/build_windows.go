@@ -1,8 +1,10 @@
 package setup
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
+	"debug/pe"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -253,10 +255,34 @@ func buildExecutable(ctx context.Context, args ...string) error {
 	return runHidden(ctx, backend, args...)
 }
 
-func buildSetupExecutable(ctx context.Context, stock, output string, selected components) error {
+func buildSetupExecutable(ctx context.Context, stock, output string, selected components, waterRoute bool) error {
 	args := []string{"build-native-profile", "-input", stock, "-output", output,
-		"-hide-managed-mod-entry=" + strconv.FormatBool(selected.UI || selected.NoStore)}
+		"-hide-managed-mod-entry=" + strconv.FormatBool(selected.UI || selected.NoStore),
+		"-water-route=" + strconv.FormatBool(waterRoute)}
 	return buildExecutable(ctx, append(args, selected.nativeArgs()...)...)
+}
+
+func readPackagedWaterRoute() ([]byte, error) {
+	backend, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(backend), waterRouteName))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	dll, err := pe.NewFile(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("reading the packaged water route library: %w", err)
+	}
+	defer dll.Close()
+	if dll.Machine != pe.IMAGE_FILE_MACHINE_I386 || dll.Characteristics&pe.IMAGE_FILE_DLL == 0 {
+		return nil, errors.New("the packaged water route library must be a Windows x86 DLL")
+	}
+	return data, nil
 }
 
 func buildManaged(ctx context.Context, game, cache, output string, _ fs.FS, report func(event)) error {
@@ -327,10 +353,10 @@ func checkOriginalBaseArchives(ctx context.Context, game, originals string, inpu
 }
 
 func buildBaseComponents(ctx context.Context, game, cache, output string, inputs fs.FS, report func(event)) error {
-	return buildBaseWithOptions(ctx, game, cache, output, filepath.Join(game, filepath.FromSlash(gameEXE)), "", inputs, defaultComponents, report)
+	return buildBaseWithOptions(ctx, game, cache, output, filepath.Join(game, filepath.FromSlash(gameEXE)), "", inputs, defaultComponents, false, report)
 }
 
-func buildBaseWithOptions(ctx context.Context, game, cache, output, stock, originals string, inputs fs.FS, selected components, report func(event)) error {
+func buildBaseWithOptions(ctx context.Context, game, cache, output, stock, originals string, inputs fs.FS, selected components, waterRoute bool, report func(event)) error {
 	game, cache, output, err := buildPaths(game, cache, output)
 	if err != nil {
 		return err
@@ -346,7 +372,7 @@ func buildBaseWithOptions(ctx context.Context, game, cache, output, stock, origi
 	}
 	report(event{Type: "step", Text: "Building the base native executable"})
 	exe := filepath.Join(output, "TS3W.exe")
-	if err := buildSetupExecutable(ctx, stock, exe, selected); err != nil {
+	if err := buildSetupExecutable(ctx, stock, exe, selected, waterRoute); err != nil {
 		return fmt.Errorf("building the base executable: %w", err)
 	}
 	var result manifest
@@ -473,6 +499,13 @@ func buildInterfacePackages(ctx context.Context, game, cache, output string, inp
 func buildSelectedProfile(ctx context.Context, game, cache, output, stock string, inputs fs.FS, selected components, prior installation, report func(event)) (manifest, string, error) {
 	var wrapperHash string
 	var err error
+	var waterRoute []byte
+	if selected.Performance {
+		waterRoute, err = readPackagedWaterRoute()
+		if err != nil {
+			return manifest{}, "", err
+		}
+	}
 	if selected.D3D9On12 || selected.DXVK || prior.Files.DXVK != nil {
 		if _, wrapperHash, err = dxvkDestination(game, prior.Files.DXVK); err != nil {
 			return manifest{}, "", err
@@ -482,15 +515,21 @@ func buildSelectedProfile(ctx context.Context, game, cache, output, stock string
 	var roles string
 	if (selected.UI || selected.Thumbnails) &&
 		(selected.UI != prior.Options.UI || selected.Thumbnails != prior.Options.Thumbnails) {
-		result, roles, err = buildHDProfile(ctx, game, cache, output, stock, inputs, selected, prior, report)
+		result, roles, err = buildHDProfile(ctx, game, cache, output, stock, inputs, selected, prior, len(waterRoute) != 0, report)
 	} else {
-		result, roles, err = buildChangedProfile(ctx, game, output, stock, selected, prior, report)
+		result, roles, err = buildChangedProfile(ctx, game, output, stock, selected, prior, len(waterRoute) != 0, report)
 	}
 	if err != nil {
 		return manifest{}, "", err
 	}
 	if err := verifyNativeImage(filepath.Join(output, result.Exe.Source)); err != nil {
 		return manifest{}, "", err
+	}
+	if len(waterRoute) != 0 {
+		if err := os.WriteFile(filepath.Join(output, waterRouteName), waterRoute, 0644); err != nil {
+			return manifest{}, "", err
+		}
+		result.WaterRoute = &artifact{Source: waterRouteName, SHA: dataDigest(waterRoute)}
 	}
 	if selected.DXVK {
 		previous := prior.Options
@@ -515,7 +554,7 @@ func buildSelectedProfile(ctx context.Context, game, cache, output, stock string
 	return result, roles, nil
 }
 
-func buildChangedProfile(ctx context.Context, game, output, stock string, selected components, prior installation, report func(event)) (manifest, string, error) {
+func buildChangedProfile(ctx context.Context, game, output, stock string, selected components, prior installation, waterRoute bool, report func(event)) (manifest, string, error) {
 	if err := os.Mkdir(output, 0755); err != nil {
 		return manifest{}, "", err
 	}
@@ -531,7 +570,7 @@ func buildChangedProfile(ctx context.Context, game, output, stock string, select
 		result.Archives = slices.Clone(prior.Files.Archives)
 	}
 	report(event{Type: "step", Text: "Building the executable for the selected components"})
-	if err := buildSetupExecutable(ctx, stock, input, selected); err != nil {
+	if err := buildSetupExecutable(ctx, stock, input, selected, waterRoute); err != nil {
 		return result, "", err
 	}
 	if selected.UI {
@@ -592,7 +631,7 @@ func buildChangedProfile(ctx context.Context, game, output, stock string, select
 	return result, roles, nil
 }
 
-func buildHDProfile(ctx context.Context, game, cache, output, stock string, inputs fs.FS, selected components, prior installation, report func(event)) (manifest, string, error) {
+func buildHDProfile(ctx context.Context, game, cache, output, stock string, inputs fs.FS, selected components, prior installation, waterRoute bool, report func(event)) (manifest, string, error) {
 	game, cache, output, err := buildPaths(game, cache, output)
 	if err != nil {
 		return manifest{}, "", err
@@ -605,7 +644,7 @@ func buildHDProfile(ctx context.Context, game, cache, output, stock string, inpu
 		return manifest{}, "", err
 	}
 	base, dlc := filepath.Join(output, "base"), filepath.Join(output, "dlc")
-	if err := buildBaseWithOptions(ctx, game, cache, base, stock, originals, inputs, selected, report); err != nil {
+	if err := buildBaseWithOptions(ctx, game, cache, base, stock, originals, inputs, selected, waterRoute, report); err != nil {
 		return manifest{}, "", err
 	}
 	if err := buildDLCWithStock(ctx, game, cache, filepath.Join(base, "manifest.json"), dlc, stock, originals, selected, inputs, report); err != nil {

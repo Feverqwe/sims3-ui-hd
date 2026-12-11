@@ -29,7 +29,7 @@ type performancePatch struct {
 
 // Apply the reviewed stand code to a profile built from verified Steam bytes.
 // The helper sections keep the tested addresses so all linked calls and data references remain valid.
-func patchNativePerformance(image []byte) ([]byte, error) {
+func patchNativePerformance(image []byte, routing nativeRoutingOptions) ([]byte, error) {
 	zipped, err := gzip.NewReader(bytes.NewReader(nativePerformancePatch))
 	if err != nil {
 		return nil, err
@@ -80,6 +80,9 @@ func patchNativePerformance(image []byte) ([]byte, error) {
 	}
 	for _, edit := range patch.Edits {
 		copy(image[edit.Address-imageBase:], edit.After)
+	}
+	if routing.waterRoute || routing.focusedRouteFilters || routing.nativeRouteLog || routing.localRouteLoop {
+		return patchNativeRouteWater(image, routing)
 	}
 	return image, nil
 }

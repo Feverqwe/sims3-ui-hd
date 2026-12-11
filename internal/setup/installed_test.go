@@ -228,3 +228,82 @@ func TestConfigureAndRemoveManagesOnlyTheInstalledDXVK(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWaterRouteUpgradeDisableAndOwnership(t *testing.T) {
+	temp := func() string {
+		t.Helper()
+		dir, err := resolvedDirectory(t.TempDir(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	game, profile, build := temp(), temp(), temp()
+	target := filepath.Join(game, filepath.FromSlash(waterRoutePath))
+	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, contents string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(contents), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := func(contents string) installation {
+		t.Helper()
+		selected := installation{Profile: profile, Options: components{Performance: contents != ""}}
+		if contents != "" {
+			write(filepath.Join(build, waterRouteName), contents)
+			selected.Files.WaterRoute = &artifact{Source: waterRouteName, SHA: dataDigest([]byte(contents))}
+		}
+		return selected
+	}
+	apply := func(desired installation, remove bool) {
+		t.Helper()
+		old, digest, err := loadInstallation(game, profile, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		changes, _, err := reconcile(game, profile, build, digest, old, desired, remove)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := publish(context.Background(), changes, func(event) {}, func() {}); err != nil {
+			t.Fatal(err)
+		}
+		expected := ""
+		if desired.Files.WaterRoute != nil {
+			expected = desired.Files.WaterRoute.SHA
+		}
+		if err := sameFile(target, expected); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Receipts from the previous release could enable performance with no companion.
+	apply(installation{Profile: profile, Options: components{Performance: true}}, false)
+	apply(next("version one"), false)
+	legacy := filepath.Join(game, filepath.FromSlash(legacyWaterRoutePath))
+	if err := os.Rename(target, legacy); err != nil {
+		t.Fatal(err)
+	}
+	apply(next("version two"), false)
+	if err := sameFile(legacy, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	apply(next("version two"), false)
+	apply(next(""), false)
+	apply(next("version two"), false)
+	apply(installation{}, true)
+
+	write(target, "foreign library")
+	foreign := dataDigest([]byte("foreign library"))
+	if _, _, err := reconcile(game, profile, build, "", installation{}, next("version two"), false); err == nil {
+		t.Fatal("installing over a foreign library succeeded")
+	}
+	if err := sameFile(target, foreign); err != nil {
+		t.Fatal(err)
+	}
+}
