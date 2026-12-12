@@ -258,7 +258,8 @@ func buildExecutable(ctx context.Context, args ...string) error {
 func buildSetupExecutable(ctx context.Context, stock, output string, selected components, waterRoute bool) error {
 	args := []string{"build-native-profile", "-input", stock, "-output", output,
 		"-hide-managed-mod-entry=" + strconv.FormatBool(selected.UI || selected.NoStore),
-		"-water-route=" + strconv.FormatBool(waterRoute)}
+		"-water-route=" + strconv.FormatBool(waterRoute),
+		"-local-route-loop=" + strconv.FormatBool(waterRoute)}
 	return buildExecutable(ctx, append(args, selected.nativeArgs()...)...)
 }
 

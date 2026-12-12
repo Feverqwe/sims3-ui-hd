@@ -214,6 +214,8 @@ dll_name:
     dispatch_route cached_log_manager, image_base + 0x520
 
 .org 0x580, 0x90
+    jmp local_retry_scope
+local_dispatch:
     mov eax, [cached_local_loop]
     test eax, eax
     jnz local_loaded
@@ -248,3 +250,90 @@ world_load_preload:
     popad
     popfd
     stock_jump 0x836190
+
+.org 0x5e0, 0x90
+local_retry_scope:
+    mov eax, [ebp + 8]
+    test eax, eax
+    jz local_stock
+    mov eax, [eax + 0x50]
+    and eax, 0x0080001f
+    cmp eax, 0x00800000
+    jne local_stock
+    push edx
+    push dword ptr [ebp + 8]
+    call local_retry_matches
+    add esp, 4
+    pop edx
+    test eax, eax
+    jz local_stock
+    jmp local_dispatch
+
+.org 0x620, 0x90
+local_retry_leg:
+    // The ninth thiscall argument holds the regional flags. Scope the
+    // optional A* kernel to this call while keeping the result native.
+    mov eax, [esp + 0x24]
+    and eax, 0x0080001f
+    cmp eax, 0x00800000
+    jne local_leg_stock
+    // Keep the scope on the native exception chain so a non-local unwind
+    // removes it along with the call. The payload is the request descriptor.
+    push dword ptr [esp + 4]
+    push_address local_retry_handler
+    push dword ptr fs:[0]
+    mov dword ptr fs:[0], esp
+    .rept 13
+    push dword ptr [esp + 0x40]
+    .endr
+    .byte 0xe8
+    .long 0x6410b0 - (image_base + (. - water_dispatch) + 4)
+    mov edx, [esp]
+    mov dword ptr fs:[0], edx
+    add esp, 12
+    ret 0x34
+local_leg_stock:
+    stock_jump 0x6410b0
+
+local_retry_handler:
+    mov eax, 1
+    ret
+
+local_retry_matches:
+    push ebx
+    push esi
+    mov esi, [esp + 12]
+    mov esi, [esi + 0x40]
+    test esi, esi
+    jz local_retry_no_match
+    mov eax, dword ptr fs:[0]
+    mov ecx, dword ptr fs:[8]
+    mov edx, dword ptr fs:[4]
+    sub edx, 12
+    mov ebx, 64
+local_retry_scan:
+    cmp eax, ecx
+    jb local_retry_no_match
+    cmp eax, edx
+    ja local_retry_no_match
+    test eax, 3
+    jnz local_retry_no_match
+    .byte 0x81, 0x78, 4
+    .long image_base + (local_retry_handler - water_dispatch)
+    je local_retry_found
+    lea ecx, [eax + 4]
+    mov eax, [eax]
+    dec ebx
+    jnz local_retry_scan
+local_retry_no_match:
+    xor eax, eax
+    pop esi
+    pop ebx
+    ret
+local_retry_found:
+    cmp dword ptr [eax + 8], esi
+    sete al
+    movzx eax, al
+    pop esi
+    pop ebx
+    ret

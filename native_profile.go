@@ -260,7 +260,8 @@ func runBuildNativeProfile(args []string) error {
 	waterRoute := flags.Bool("water-route", false, "enable the companion x86 Go water route library")
 	focusedRouteFilters := flags.Bool("test-route-filters", false, "enable the x86 candidate filters for standalone testing")
 	nativeRouteLog := flags.Bool("log-native-routes", false, "record stock planner requests with the diagnostic x86 DLL")
-	localRouteLoop := flags.Bool("test-local-route-loop", false, "enable standalone testing for the x86 local route loop")
+	localRouteLoop := flags.Bool("local-route-loop", false, "enable the companion x86 local route loop during regional candidate retries")
+	flags.BoolVar(localRouteLoop, "test-local-route-loop", false, "alias for -local-route-loop")
 	hideManagedModEntry := flags.Bool("hide-managed-mod-entry", false, "omit the Setup managed package from the startup mod list")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -281,7 +282,7 @@ func runBuildNativeProfile(args []string) error {
 		return fmt.Errorf("-log-native-routes requires -fix-performance")
 	}
 	if *localRouteLoop && !*performance {
-		return fmt.Errorf("-test-local-route-loop requires -fix-performance")
+		return fmt.Errorf("-local-route-loop requires -fix-performance")
 	}
 	if *focusedRouteFilters && !*performance {
 		return fmt.Errorf("-test-route-filters requires -fix-performance")

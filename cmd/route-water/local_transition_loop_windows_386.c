@@ -734,6 +734,26 @@ static void project_local_direction(local_parent_record *source, local_cell *poi
 }
 #endif
 
+#ifndef SIMS3UIHD_CANDIDATE_BITS
+#define SIMS3UIHD_CANDIDATE_BITS 14
+#endif
+enum { local_candidate_cache_size = 1u << SIMS3UIHD_CANDIDATE_BITS };
+
+typedef struct {
+    uint32_t position, identity, epoch;
+    local_candidate *candidate;
+} local_candidate_cache_entry;
+
+typedef struct {
+    uint32_t epoch;
+    local_candidate_cache_entry *entries;
+} local_candidate_cache;
+
+#if defined(SIMS3UIHD_LOCAL_OWN_APPEND) && !defined(SIMS3UIHD_LOCAL_NATIVE_LOOKUP)
+static _Thread_local uint32_t local_candidate_epoch;
+static _Thread_local local_candidate_cache_entry local_candidate_entries[local_candidate_cache_size];
+#endif
+
 #ifdef SIMS3UIHD_LOCAL_OWN_APPEND
 static void push_local_cell(local_cell_vector *points, const local_cell *point)
 {
@@ -747,19 +767,36 @@ static void push_local_cell(local_cell_vector *points, const local_cell *point)
         ((local_copy_cell_fn)(uintptr_t)0x669d80)(end, point);
 }
 
-static local_candidate *find_local_candidate(local_searcher *searcher, const local_cell *cell)
+static local_candidate *find_local_candidate(local_searcher *searcher, const local_cell *cell,
+    const local_candidate_cache *cache)
 {
 #ifdef SIMS3UIHD_LOCAL_NATIVE_LOOKUP
+    (void)cache;
     return ((local_candidate_fn)(uintptr_t)0x664590)(searcher, cell);
 #else
     const uint32_t packed = cell->fields[5];
     const uint32_t *region = (const void *)(uintptr_t)cell->fields[0];
     const uint32_t position = (packed & 0x0fff0fffu) | ((packed >> 16) & 0xf000u);
     const uint32_t identity = (region[0x50 / 4] << 12) | ((packed >> 4) & 0xf00u) | (uint8_t)cell->fields[6];
+    local_candidate_cache_entry *cached = NULL;
+    if (cache->epoch) {
+        uint32_t mixed = position ^ (identity * UINT32_C(0x9e3779b1));
+        mixed ^= mixed >> 16;
+        const uint32_t index = (mixed * UINT32_C(0x85ebca6b)) >> (32 - SIMS3UIHD_CANDIDATE_BITS);
+        cached = &cache->entries[index];
+        if (cached->epoch == cache->epoch && cached->position == position && cached->identity == identity)
+            return cached->candidate;
+    }
+
     local_candidate *entry = searcher->candidate_buckets[(position ^ identity) % 10007u];
     while (entry) {
-        if (entry->hash_position == position && entry->hash_identity == identity)
-            return entry == searcher->candidate_end ? NULL : entry;
+        if (entry->hash_position == position && entry->hash_identity == identity) {
+            if (entry == searcher->candidate_end)
+                return NULL;
+            if (cached)
+                *cached = (local_candidate_cache_entry){position, identity, cache->epoch, entry};
+            return entry;
+        }
         const uint8_t *link = entry->hash_next;
         entry = link ? (local_candidate *)(link - offsetof(local_candidate, hash_next)) : NULL;
     }
@@ -767,9 +804,10 @@ static local_candidate *find_local_candidate(local_searcher *searcher, const loc
 #endif
 }
 
-static void push_local_candidate(local_neighbor_vector *neighbors, local_searcher *searcher, const local_cell *cell)
+static void push_local_candidate(local_neighbor_vector *neighbors, local_searcher *searcher, const local_cell *cell,
+    const local_candidate_cache *cache)
 {
-    local_candidate *entry = find_local_candidate(searcher, cell);
+    local_candidate *entry = find_local_candidate(searcher, cell, cache);
     if (!entry)
         entry = ((local_candidate_fn)(uintptr_t)0x61c2c0)(searcher, cell);
     local_candidate **end = neighbors->end;
@@ -803,7 +841,8 @@ static void push_local_candidate(local_neighbor_vector *neighbors, local_searche
 }
 
 static void append_local_direction(local_neighbor_vector *neighbors, local_cell_vector *points,
-    local_searcher *searcher, local_cell *point, uint32_t first, uint32_t second)
+    local_searcher *searcher, local_cell *point, uint32_t first, uint32_t second,
+    const local_candidate_cache *cache)
 {
     push_local_cell(points, point);
     while (points->begin != points->end) {
@@ -821,15 +860,49 @@ static void append_local_direction(local_neighbor_vector *neighbors, local_cell_
             ((local_link_cell_fn)(uintptr_t)0x66a040)(&cell, second, point);
             push_local_cell(points, point);
         } else {
-            push_local_candidate(neighbors, searcher, &cell);
+            push_local_candidate(neighbors, searcher, &cell, cache);
         }
     }
 }
 #endif
 
-static void update_local_parent(local_parent_record *parent, void *context,
-    local_searcher *searcher, local_frame *frame)
+#ifdef SIMS3UIHD_LOCAL_OWN_LINK_WALK
+static void walk_local_links(local_cell *point, local_direction_vector *directions, const uint8_t turns[4])
 {
+    const uint8_t *transitions = (const void *)(uintptr_t)0xfee518;
+    while (directions->end != directions->begin) {
+        const uint32_t *link = (const void *)(uintptr_t)point->fields[2];
+        const uint32_t kind = (uint8_t)point->fields[6];
+        if (!link || kind >= 21)
+            return;
+
+        const uint32_t flags = link[1];
+        const int changes_level = (flags & 3) == 1;
+        if (!changes_level && (flags & (1u << (kind + 3))))
+            return;
+
+        const uint32_t turn = directions->end[-1];
+        if (turn < 4) {
+            const uint32_t direction = turns[turn];
+            // The input and output are the same cell. The same-level branch
+            // replaces its kind and direction without copying the cell.
+            if (!changes_level) {
+                point->fields[6] = transitions[4 * (direction + 4 * kind)];
+                point->flags = (point->flags & ~0x300u) | (direction << 8);
+            } else {
+                ((local_link_cell_fn)(uintptr_t)0x66a040)(point, direction, point);
+            }
+        }
+        --directions->end;
+    }
+}
+#endif
+
+static void update_local_parent(local_parent_record *parent, void *context,
+    local_searcher *searcher, local_frame *frame,
+    const local_candidate_cache *cache)
+{
+    (void)cache;
     if (!parent->node || !(parent->flags & 0x400))
         return;
     parent->flags &= ~0x400u;
@@ -872,11 +945,15 @@ static void update_local_parent(local_parent_record *parent, void *context,
             LOCAL_TIME_CALL(local_projection, ((local_project_fn)(uintptr_t)0x66b8d0)(parent, parent, &point,
                 directions, side[0], side[1], direction));
 #endif
+#ifdef SIMS3UIHD_LOCAL_OWN_LINK_WALK
+            LOCAL_TIME_CALL(local_links, walk_local_links(&point, directions, walk));
+#else
             LOCAL_TIME_CALL(local_links, ((local_walk_links_fn)(uintptr_t)0x66ac60)(parent, parent, &point,
                 directions, walk[0], walk[1], walk[2], walk[3], direction));
+#endif
 #ifdef SIMS3UIHD_LOCAL_OWN_APPEND
             record_local_append_direction(side[2], side[3], direction);
-            LOCAL_TIME_CALL(local_append, append_local_direction(neighbors, points, searcher, &point, side[2], side[3]));
+            LOCAL_TIME_CALL(local_append, append_local_direction(neighbors, points, searcher, &point, side[2], side[3], cache));
 #else
             LOCAL_TIME_CALL(local_append, ((local_append_neighbors_fn)(uintptr_t)0x66b6e0)(parent, &point,
                 neighbors, points, searcher, side[2], side[3], direction));
@@ -923,6 +1000,17 @@ LOCAL_EXPORT uint64_t LOCAL_CDECL RouteLocalTransitionLoop(local_frame *frame,
 #ifdef SIMS3UIHD_LOCAL_TIMING
     const int64_t began = begin_local_sample(local_loop);
 #endif
+#if defined(SIMS3UIHD_LOCAL_OWN_APPEND) && !defined(SIMS3UIHD_LOCAL_NATIVE_LOOKUP)
+    // The native table owns each indexed candidate until this search ends.
+    // A nested search has its own epoch, so it can only evict an outer entry.
+    if (local_candidate_epoch != UINT32_MAX)
+        ++local_candidate_epoch;
+    const local_candidate_cache cache = {
+        local_candidate_epoch != UINT32_MAX ? local_candidate_epoch : 0, local_candidate_entries,
+    };
+#else
+    const local_candidate_cache cache = {0};
+#endif
     local_node *current = NULL, *best = NULL;
     do {
         current = take_local_node(searcher, current);
@@ -946,7 +1034,7 @@ LOCAL_EXPORT uint64_t LOCAL_CDECL RouteLocalTransitionLoop(local_frame *frame,
         if (!local_node_matches(current, 0x1c) && !local_node_matches(current, 0x10)) {
             local_parent_record *parent = current->parent;
             if (parent)
-                update_local_parent(parent, arguments->context, searcher, frame);
+                update_local_parent(parent, arguments->context, searcher, frame, &cache);
         }
         LOCAL_TIME_CALL(local_expansion, ((local_expand_fn)current->methods[0x2c / 4])(current, arguments->context, searcher));
     } while (searcher->queue->last >= 0);

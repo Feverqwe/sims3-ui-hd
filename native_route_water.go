@@ -61,9 +61,20 @@ const routeWaterLoader = "a104502c0185c07517833d00502c010075099c60e877000000619d
 	"e9bbfc49ff909090909081ecd8000000e9bb8156ff90909090909090909090" +
 	"9090909090909090909090a124502c0185c07517833d00502c010075099c60" +
 	"e837fbffff619de9c0ffffffffe09090909090909090909090909090909090" +
-	"90909090909090909090909090a128502c0185c0751d833d00502c01007509" +
-	"9c60e8f7faffff619d8b47188b4814e9a2a035ff89e1575551ffd083c40c89" +
-	"c689d3e920a235ff909090909090909c60e8c9faffff619de9c21b57ff"
+	"90909090909090909090909090eb5ea128502c0185c0751d833d00502c0100" +
+	"75099c60e8f5faffff619d8b47188b4814e9a0a035ff89e1575551ffd083c4" +
+	"0c89c689d3e91ea235ff90909090909c60e8c9faffff619de9c21b57ff" +
+	"9090909090909090909090909090909090908b450885c074b68b405025" +
+	"1f0080003d0000800075a752ff7508e89c00000083c4045a85c07496e9" +
+	"76ffffff90909090909090909090909090909090909090908b44242425" +
+	"1f0080003d000080007560ff7424046895462c0164ff35000000006489" +
+	"2500000000ff742440ff742440ff742440ff742440ff742440ff742440" +
+	"ff742440ff742440ff742440ff742440ff742440ff742440ff742440e8" +
+	"30ca37ff8b14246489150000000083c40cc23400e91bca37ffb8010000" +
+	"00c353568b74240c8b764085f6743c64a100000000648b0d0800000064" +
+	"8b150400000083ea0cbb4000000039c8721c39d07718a9030000007511" +
+	"81780495462c01740d8d48048b004b75e031c05e5bc33970080f94c00f" +
+	"b6c05e5bc3"
 
 func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, error) {
 	type routeTransfer struct {
@@ -76,10 +87,10 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 	}
 	var transfers []routeTransfer
 	if routing.waterRoute {
-		transfers = append(transfers,
-			routeTransfer{0x671afd, 0x620560, routeWaterLoaderAddress, 0xe8},
-			routeTransfer{0x8353fa, 0x836190, routeWaterWorldLoad, 0xe9},
-		)
+		transfers = append(transfers, routeTransfer{0x671afd, 0x620560, routeWaterLoaderAddress, 0xe8})
+	}
+	if routing.waterRoute || routing.localRouteLoop {
+		transfers = append(transfers, routeTransfer{0x8353fa, 0x836190, routeWaterWorldLoad, 0xe9})
 	}
 	if routing.focusedRouteFilters {
 		transfers = append(transfers,
@@ -104,6 +115,7 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 		}
 	}
 	if routing.localRouteLoop {
+		transfers = append(transfers, routeTransfer{0x65f582, 0x6410b0, routeWaterLoaderAddress + 0x620, 0xe8})
 		entries = append(entries, routeEntry{0x61e642, routeWaterLoaderAddress + 0x580,
 			[6]byte{0x8b, 0x47, 0x18, 0x8b, 0x48, 0x14}})
 	}
