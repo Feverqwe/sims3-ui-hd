@@ -13,6 +13,7 @@ const (
 	routeCandidateDispatch  = routeWaterLoaderAddress + 0x30
 	routeTypeDispatch       = routeWaterLoaderAddress + 0x60
 	routeWaterWorldLoad     = routeWaterLoaderAddress + 0x5c0
+	routeWaterCellIndex     = routeWaterLoaderAddress + 0x700
 )
 
 // Windows x86 .text from patches/route-water-loader.S.
@@ -76,6 +77,13 @@ const routeWaterLoader = "a104502c0185c07517833d00502c010075099c60e877000000619d
 	"81780495462c01740d8d48048b004b75e031c05e5bc33970080f94c00f" +
 	"b6c05e5bc3"
 
+// Continuation of the same .text section, used with the water routing profile.
+const routeWaterCellIndexCode = "9090909090909090909090a12c502c0185c075225351b8010000000fa2" +
+	"b850d86600f7c1010000007405b82d472c01595ba32c502c01ffe08b54" +
+	"24045683ec08d93c240fb70424f7d0a83f7533d944241cd8a2b8000000" +
+	"dd0c248b3424c1ee020faf7104d9442414d8a2b4000000dd0c248b0424" +
+	"c1e80201f083c4085ec2100083c4085ee9d2903aff"
+
 func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, error) {
 	type routeTransfer struct {
 		site, stock, replacement int
@@ -87,7 +95,10 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 	}
 	var transfers []routeTransfer
 	if routing.waterRoute {
-		transfers = append(transfers, routeTransfer{0x671afd, 0x620560, routeWaterLoaderAddress, 0xe8})
+		transfers = append(transfers,
+			routeTransfer{0x671afd, 0x620560, routeWaterLoaderAddress, 0xe8},
+			routeTransfer{0x658e92, 0x66d850, routeWaterCellIndex, 0xe8},
+		)
 	}
 	if routing.waterRoute || routing.localRouteLoop {
 		transfers = append(transfers, routeTransfer{0x8353fa, 0x836190, routeWaterWorldLoad, 0xe9})
@@ -134,7 +145,13 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 		}
 	}
 
-	loader, err := hex.DecodeString(routeWaterLoader)
+	loaderCode := routeWaterLoader
+	stateSize := 44
+	if routing.waterRoute {
+		loaderCode += routeWaterCellIndexCode
+		stateSize += 4 // Cached native or SSE3 water-cell index function.
+	}
+	loader, err := hex.DecodeString(loaderCode)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +159,7 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
-	image, stateAddress, _, err := appendPESection(image, make([]byte, 44), ".waterst", 0xc0000040)
+	image, stateAddress, _, err := appendPESection(image, make([]byte, stateSize), ".waterst", 0xc0000040)
 	if err != nil {
 		return nil, err
 	}

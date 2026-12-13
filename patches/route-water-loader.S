@@ -13,6 +13,7 @@
 .set cached_log_lot, 0x12c5020
 .set cached_log_manager, 0x12c5024
 .set cached_local_loop, 0x12c5028
+.set cached_water_cell_index, 0x12c502c
 
 .set get_proc_address, 0xf95104
 .set get_module_handle, 0xf95108
@@ -337,3 +338,57 @@ local_retry_found:
     pop esi
     pop ebx
     ret
+
+// Only the water-cell loop uses this entry. On CPUs without SSE3 the cached
+// target is the original x87 conversion.
+.org 0x700, 0x90
+water_cell_index_dispatch:
+    mov eax, [cached_water_cell_index]
+    test eax, eax
+    jnz water_cell_index_jump
+    push ebx
+    push ecx
+    mov eax, 1
+    cpuid
+    mov eax, 0x66d850
+    test ecx, 1
+    jz water_cell_index_cache
+    .byte 0xb8
+    .long image_base + (water_cell_index - water_dispatch)
+water_cell_index_cache:
+    pop ecx
+    pop ebx
+    mov [cached_water_cell_index], eax
+water_cell_index_jump:
+    jmp eax
+
+water_cell_index:
+    mov edx, [esp + 4]
+    push esi
+    sub esp, 8
+    fnstcw word ptr [esp]
+    movzx eax, word ptr [esp]
+    not eax
+    test al, 0x3f
+    jnz water_cell_index_stock
+    // Keep the original x87 subtraction and truncation to a 64-bit integer.
+    // FISTTP truncates without changing the caller's x87 control word.
+    fld dword ptr [esp + 28]
+    fsub dword ptr [edx + 0xb8]
+    fisttp qword ptr [esp]
+    mov esi, [esp]
+    shr esi, 2
+    imul esi, [ecx + 4]
+    fld dword ptr [esp + 20]
+    fsub dword ptr [edx + 0xb4]
+    fisttp qword ptr [esp]
+    mov eax, [esp]
+    shr eax, 2
+    add eax, esi
+    add esp, 8
+    pop esi
+    ret 16
+water_cell_index_stock:
+    add esp, 8
+    pop esi
+    stock_jump 0x66d850
