@@ -14,7 +14,7 @@ A larger, sharper interface for The Sims 3 at 1080p and higher, with fixes for h
 | **HD interface artwork** | Both interface scales use the same higher-resolution icons, buttons, frames and other artwork for the base game and installed packs. |
 | **×2 thumbnails** | Doubles the resolution of Sim portraits, catalog thumbnails and newly generated household and lot previews. Existing saves and previews remain readable. The thumbnail upgrade can be enabled separately from the HD interface. |
 | **High-resolution memory fix** | Fixes a PNG decoding leak that can cause missing textures and crashes. Incomplete Store thumbnail downloads stay out of the cache. |
-| **Game performance optimizations** | Speeds up selected local route searches and fixes repeated failed approaches at several Isla Paradiso ports. See [Routing improvements](#routing-improvements). |
+| **Game performance optimizations** | Speeds up selected local, long-distance and water route searches. Also fixes repeated failed approaches at several Isla Paradiso ports. See [Routing improvements](#routing-improvements). |
 | **No Store** | Hides in-game Store offers, notifications, purchase controls and the Sims 4 ad in the main menu. Installed worlds and items remain available. |
 | **Offline mode** | Disables the game's connections to its online services. Steam manages its own connection. |
 | **Skip intro movies** | Skips the opening videos and keeps the regular loading screen. |
@@ -26,8 +26,9 @@ A larger, sharper interface for The Sims 3 at 1080p and higher, with fixes for h
 
 - **Dry approaches at three ports.** At `9_PortKahale`, `4_PortIchtaca` and `112_Port`, eligible walking requests can use a dry approach validated against the current scene. This avoids repeated searches through entrances that the Sim cannot use for that request. If the approach is blocked, the game falls back to its normal search.
 - **Stair transitions at `111_Port`.** A retry can recover a valid stair connection when the current stair and its clearance allow it.
-- **Faster local search queue.** Qualifying searches spend less time maintaining the queue of candidate steps. Candidates with the same priority stay in the original order.
-- **Faster passability checks.** The planner computes the grid cells for a path segment more efficiently before checking whether the segment is passable.
+- **Faster local routing.** The game spends less time finding candidate steps and checking nearby obstacles during eligible searches, including some retries near lot entrances. Candidates with the same priority stay in the original order.
+- **Faster routing across the world.** Some long-distance routes use faster terrain and passability checks and spend less time ordering candidate steps.
+- **Faster water routing.** The mod speeds up supported searches for paths across water, with the original planner available for other requests.
 
 These changes target simulation pauses caused by route planning. The benefit varies by route and scene. The optimizations are enabled by default and can be toggled under **Advanced options → Game fixes → Game performance optimizations**.
 

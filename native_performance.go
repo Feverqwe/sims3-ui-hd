@@ -59,6 +59,7 @@ func patchNativePerformance(image []byte, routing nativeRoutingOptions) ([]byte,
 	if !ok || optional.ImageBase != imageBase || len(patch.Sections) == 0 {
 		return nil, fmt.Errorf("expected the Steam x86 performance patch layout")
 	}
+	optimizedSearch := routing.waterRoute && routing.localRouteLoop && !routing.nativeRouteLog && !routing.focusedRouteFilters
 	// Profiles without the full interface have fewer sections. Keep the
 	// section RVAs contiguous for the Windows image loader.
 	gap := int(patch.Sections[0].Address) - imageBase - int(optional.SizeOfImage)
@@ -69,6 +70,12 @@ func patchNativePerformance(image []byte, routing nativeRoutingOptions) ([]byte,
 		}
 	}
 	for _, section := range patch.Sections {
+		if optimizedSearch && section.Name == ".candflt" {
+			section.Data, err = patchEmptySurfaceList(section.Data, section.Address)
+			if err != nil {
+				return nil, err
+			}
+		}
 		var address uint32
 		image, address, _, err = appendPESection(image, section.Data, section.Name, section.Flags)
 		if err != nil {
@@ -82,7 +89,13 @@ func patchNativePerformance(image []byte, routing nativeRoutingOptions) ([]byte,
 		copy(image[edit.Address-imageBase:], edit.After)
 	}
 	if routing.waterRoute || routing.focusedRouteFilters || routing.nativeRouteLog || routing.localRouteLoop {
-		return patchNativeRouteWater(image, routing)
+		image, err = patchNativeRouteWater(image, routing)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if optimizedSearch {
+		return patchRouteSearch(image)
 	}
 	return image, nil
 }

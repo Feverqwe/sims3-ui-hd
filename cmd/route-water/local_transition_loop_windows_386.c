@@ -780,9 +780,8 @@ static local_candidate *find_local_candidate(local_searcher *searcher, const loc
     const uint32_t identity = (region[0x50 / 4] << 12) | ((packed >> 4) & 0xf00u) | (uint8_t)cell->fields[6];
     local_candidate_cache_entry *cached = NULL;
     if (cache->epoch) {
-        uint32_t mixed = position ^ (identity * UINT32_C(0x9e3779b1));
-        mixed ^= mixed >> 16;
-        const uint32_t index = (mixed * UINT32_C(0x85ebca6b)) >> (32 - SIMS3UIHD_CANDIDATE_BITS);
+        const uint32_t mixed = position * UINT32_C(0x9e3779b1) + identity * UINT32_C(0x85ebca6b);
+        const uint32_t index = mixed >> (32 - SIMS3UIHD_CANDIDATE_BITS);
         cached = &cache->entries[index];
         if (cached->epoch == cache->epoch && cached->position == position && cached->identity == identity)
             return cached->candidate;
