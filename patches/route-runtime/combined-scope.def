@@ -1,0 +1,10 @@
+EXPORTS
+    PrimaryFirstRegion=@PrimaryFirstRegion@56
+    PrimaryNextRegion=@PrimaryNextRegion@56
+    PrimaryPlannerScope=@PrimaryPlannerScope@56
+    FallbackPlannerScope=@FallbackPlannerScope@56
+    SplitFirstRegion=@SplitFirstRegion@56
+    SplitNextRegion=@SplitNextRegion@56
+    SplitPlannerScope=@SplitPlannerScope@56
+    SplitFallbackScope=@SplitFallbackScope@56
+    ScopedQueueRetry=@ScopedQueueRetry@32

@@ -100,6 +100,11 @@ func loadInstallation(game, profile, stockExe string) (installation, string, err
 		(!state.Options.Performance || !validHash(water.SHA) || water.Original != "") {
 		return installation{}, "", errors.New("the saved water route library record is invalid")
 	}
+	if routing := state.Files.RegionalRoute; routing != nil &&
+		(state.Files.WaterRoute == nil || !validHash(routing.Admission.SHA) || !validHash(routing.Gather.SHA) ||
+			routing.Admission.Original != "" || routing.Gather.Original != "") {
+		return installation{}, "", errors.New("the saved regional routing library record is invalid")
+	}
 	if _, err := installFiles(state.Files); err != nil {
 		return installation{}, "", err
 	}
@@ -201,11 +206,11 @@ func reconcile(game, profile, build, priorHash string, prior, next installation,
 	if wrapper.target != "" {
 		result.transfers = append(result.transfers, wrapper)
 	}
-	water, err := planWaterRoute(game, build, prior.Files.WaterRoute, next.Files.WaterRoute)
+	routing, err := planRoutingLibraries(game, build, prior.Files, next.Files)
 	if err != nil {
 		return plan{}, nil, err
 	}
-	result.transfers = append(result.transfers, water...)
+	result.transfers = append(result.transfers, routing...)
 	for _, key := range slices.Sorted(maps.Keys(desired)) {
 		row := desired[key]
 		before, owned := old[key]
@@ -328,6 +333,12 @@ func reconcile(game, profile, build, priorHash string, prior, next installation,
 		}
 		if next.Files.WaterRoute != nil {
 			next.Files.WaterRoute = &artifact{SHA: next.Files.WaterRoute.SHA}
+		}
+		if next.Files.RegionalRoute != nil {
+			next.Files.RegionalRoute = &regionalRouteArtifacts{
+				Admission: artifact{SHA: next.Files.RegionalRoute.Admission.SHA},
+				Gather:    artifact{SHA: next.Files.RegionalRoute.Gather.SHA},
+			}
 		}
 		data, err := json.Marshal(next)
 		if err != nil {

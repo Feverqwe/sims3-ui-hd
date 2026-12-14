@@ -36,11 +36,12 @@ type artifact struct {
 }
 
 type manifest struct {
-	Exe        artifact   `json:"exe"`
-	Packages   []artifact `json:"packages"`
-	Archives   []artifact `json:"contextual_archives"`
-	DXVK       *artifact  `json:"dxvk,omitempty"`
-	WaterRoute *artifact  `json:"water_route,omitempty"`
+	Exe           artifact                `json:"exe"`
+	Packages      []artifact              `json:"packages"`
+	Archives      []artifact              `json:"contextual_archives"`
+	DXVK          *artifact               `json:"dxvk,omitempty"`
+	WaterRoute    *artifact               `json:"water_route,omitempty"`
+	RegionalRoute *regionalRouteArtifacts `json:"regional_route,omitempty"`
 }
 
 type transfer struct {
@@ -209,11 +210,11 @@ func mergeConfig(original []byte, packages []artifact) ([]byte, error) {
 func buildPlan(game, profile, build, stockExe string, files manifest) (plan, error) {
 	mods := filepath.Join(profile, "Mods")
 	result := plan{}
-	water, err := planWaterRoute(game, build, nil, files.WaterRoute)
+	routing, err := planRoutingLibraries(game, build, manifest{}, files)
 	if err != nil {
 		return plan{}, err
 	}
-	result.transfers = append(result.transfers, water...)
+	result.transfers = append(result.transfers, routing...)
 	targets := map[string]bool{}
 	collect := func(row artifact, root, name string) error {
 		source, err := within(build, row.Source)

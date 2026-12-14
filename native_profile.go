@@ -73,6 +73,7 @@ type nativeOptions struct {
 	ui, thumbnails, fix4k, offline, intro, fps, loading bool
 	d3d9On12, uiScale150, routingQueue, performance     bool
 	hideManagedModEntry                                 bool
+	regionalRouteOptimizations                          bool
 	routing                                             nativeRoutingOptions
 }
 
@@ -237,7 +238,21 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 		}
 	}
 	if enabled.hideManagedModEntry {
-		return patchManagedModList(image)
+		image, err = patchManagedModList(image)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if enabled.regionalRouteOptimizations {
+		image, err = appendStairRouteFix(image)
+		if err != nil {
+			return nil, err
+		}
+		image, err = appendDryWalkProfile(image)
+		if err != nil {
+			return nil, err
+		}
+		return appendRegionalRoutingProfile(image)
 	}
 	return image, nil
 }
@@ -261,6 +276,7 @@ func runBuildNativeProfile(args []string) error {
 	focusedRouteFilters := flags.Bool("test-route-filters", false, "enable the x86 candidate filters for standalone testing")
 	nativeRouteLog := flags.Bool("log-native-routes", false, "record stock planner requests with the diagnostic x86 DLL")
 	localRouteLoop := flags.Bool("local-route-loop", false, "enable the companion x86 local route loop during regional candidate retries")
+	regionalRouteOptimizations := flags.Bool("regional-route-optimizations", false, "enable the companion x86 regional routing libraries and saved exit fixes")
 	flags.BoolVar(localRouteLoop, "test-local-route-loop", false, "alias for -local-route-loop")
 	hideManagedModEntry := flags.Bool("hide-managed-mod-entry", false, "omit the Setup managed package from the startup mod list")
 	if err := flags.Parse(args); err != nil {
@@ -287,6 +303,9 @@ func runBuildNativeProfile(args []string) error {
 	if *focusedRouteFilters && !*performance {
 		return fmt.Errorf("-test-route-filters requires -fix-performance")
 	}
+	if *regionalRouteOptimizations && (!*performance || !*waterRoute || !*localRouteLoop || *nativeRouteLog || *focusedRouteFilters) {
+		return fmt.Errorf("-regional-route-optimizations requires the standard optimized routing profile")
+	}
 	stock, err := os.ReadFile(*input)
 	if err != nil {
 		return err
@@ -300,7 +319,8 @@ func runBuildNativeProfile(args []string) error {
 		ui: *ui, thumbnails: *thumbnails, fix4k: *fix4k, offline: *offline,
 		intro: *intro, fps: *fps, loading: *loading,
 		d3d9On12: *d3d9On12, uiScale150: *scale == "1.5", routingQueue: *routingQueue, performance: *performance,
-		hideManagedModEntry: *hideManagedModEntry,
+		hideManagedModEntry:        *hideManagedModEntry,
+		regionalRouteOptimizations: *regionalRouteOptimizations,
 		routing: nativeRoutingOptions{
 			waterRoute: *waterRoute, focusedRouteFilters: *focusedRouteFilters,
 			nativeRouteLog: *nativeRouteLog, localRouteLoop: *localRouteLoop,

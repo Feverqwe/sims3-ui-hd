@@ -258,6 +258,17 @@ func TestWaterRouteUpgradeDisableAndOwnership(t *testing.T) {
 		}
 		return selected
 	}
+	regional := func(contents string) installation {
+		t.Helper()
+		selected := next(contents)
+		write(filepath.Join(build, routeAdmissionName), contents+" admission")
+		write(filepath.Join(build, routeGatherName), contents+" gather")
+		selected.Files.RegionalRoute = &regionalRouteArtifacts{
+			Admission: artifact{Source: routeAdmissionName, SHA: dataDigest([]byte(contents + " admission"))},
+			Gather:    artifact{Source: routeGatherName, SHA: dataDigest([]byte(contents + " gather"))},
+		}
+		return selected
+	}
 	apply := func(desired installation, remove bool) {
 		t.Helper()
 		old, digest, err := loadInstallation(game, profile, "")
@@ -278,6 +289,15 @@ func TestWaterRouteUpgradeDisableAndOwnership(t *testing.T) {
 		if err := sameFile(target, expected); err != nil {
 			t.Fatal(err)
 		}
+		var admission, gather string
+		if routes := desired.Files.RegionalRoute; routes != nil {
+			admission, gather = routes.Admission.SHA, routes.Gather.SHA
+		}
+		for name, hash := range map[string]string{routeAdmissionName: admission, routeGatherName: gather} {
+			if err := sameFile(filepath.Join(filepath.Dir(target), name), hash); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	// Receipts from the previous release could enable performance with no companion.
 	apply(installation{Profile: profile, Options: components{Performance: true}}, false)
@@ -286,16 +306,17 @@ func TestWaterRouteUpgradeDisableAndOwnership(t *testing.T) {
 	if err := os.Rename(target, legacy); err != nil {
 		t.Fatal(err)
 	}
-	apply(next("version two"), false)
+	apply(regional("version two"), false)
 	if err := sameFile(legacy, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(target); err != nil {
+	if err := os.Remove(filepath.Join(filepath.Dir(target), routeGatherName)); err != nil {
 		t.Fatal(err)
 	}
+	apply(regional("version two"), false)
 	apply(next("version two"), false)
 	apply(next(""), false)
-	apply(next("version two"), false)
+	apply(regional("version three"), false)
 	apply(installation{}, true)
 
 	write(target, "foreign library")
@@ -304,6 +325,17 @@ func TestWaterRouteUpgradeDisableAndOwnership(t *testing.T) {
 		t.Fatal("installing over a foreign library succeeded")
 	}
 	if err := sameFile(target, foreign); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	foreignGather := filepath.Join(filepath.Dir(target), routeGatherName)
+	write(foreignGather, "foreign library")
+	if _, _, err := reconcile(game, profile, build, "", installation{}, regional("version three"), false); err == nil {
+		t.Fatal("installing regional routing over a foreign library succeeded")
+	}
+	if err := sameFile(foreignGather, foreign); err != nil {
 		t.Fatal(err)
 	}
 }
