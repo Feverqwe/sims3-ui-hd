@@ -26,11 +26,13 @@ A larger, sharper interface for The Sims 3 at 1080p and higher, with fixes for h
 
 - **Dry approaches at three ports.** At `9_PortKahale`, `4_PortIchtaca` and `112_Port`, eligible walking requests can use a dry approach validated against the current scene. This avoids repeated searches through entrances that the Sim cannot use for that request. If the approach is blocked, the game falls back to its normal search.
 - **Stair transitions at `111_Port`.** A retry can recover a valid stair connection when the current stair and its clearance allow it.
-- **Faster local routing.** The game spends less time finding candidate steps and checking nearby obstacles during eligible searches, including some retries near lot entrances. Candidates with the same priority stay in the original order.
+- **Faster routing on and around lots.** Eligible walking searches evaluate nearby steps more quickly, including repeated attempts to reach a lot entrance. The planner still respects terrain and obstacles.
 - **Faster routing across the world.** Some long-distance routes use faster terrain and passability checks and spend less time ordering candidate steps.
 - **Faster water routing.** The mod speeds up supported searches for paths across water, with the original planner available for other requests.
 
-These changes target simulation pauses caused by route planning. The benefit varies by route and scene. The optimizations are enabled by default and can be toggled under **Advanced options → Game fixes → Game performance optimizations**.
+These changes target simulation pauses caused by route planning. In Windows x86 replays against v0.4.1, the first route calculation went from 414 to 336 ms for BeachSurf and from 1,556 to 1,496 ms for Hot Springs. The benefit varies by route and scene.
+
+Setup enables the optimizations by default. You can toggle them under **Advanced options → Game fixes → Game performance optimizations**.
 
 ## Compatibility
 
