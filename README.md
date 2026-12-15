@@ -24,13 +24,7 @@ A larger, sharper interface for The Sims 3 at 1080p and higher, with fixes for h
 
 ### Routing improvements
 
-- **Dry approaches at three ports.** At `9_PortKahale`, `4_PortIchtaca` and `112_Port`, eligible walking requests can use a dry approach validated against the current scene. This avoids repeated searches through entrances that the Sim cannot use for that request. If the approach is blocked, the game falls back to its normal search.
-- **Stair transitions at `111_Port`.** A retry can recover a valid stair connection when the current stair and its clearance allow it.
-- **Faster routing on and around lots.** Eligible walking searches evaluate nearby steps more quickly, including repeated attempts to reach a lot entrance. The planner still respects terrain and obstacles.
-- **Faster routing across the world.** Some long-distance routes use faster terrain and passability checks and spend less time ordering candidate steps.
-- **Faster water routing.** The mod speeds up supported searches for paths across water, with the original planner available for other requests.
-
-These changes target simulation pauses caused by route planning. In Windows x86 replays against v0.4.1, the first route calculation went from 414 to 336 ms for BeachSurf and from 1,556 to 1,496 ms for Hot Springs. The benefit varies by route and scene.
+The optimizations can shorten simulation pauses when Sims plan routes around lots, across the world or on water. In Isla Paradiso they also help Sims reach several ports on foot or via stairs. The benefit varies by route and scene.
 
 Setup enables the optimizations by default. You can toggle them under **Advanced options → Game fixes → Game performance optimizations**.
 
@@ -46,7 +40,7 @@ Setup enables the optimizations by default. You can toggle them under **Advanced
 
 Generating missing HD textures requires an internet connection for the initial downloads and a CUDA-capable NVIDIA GPU. With a complete texture cache, Setup can install offline unless you select DXVK, which checks GitHub for the latest stable release.
 
-Reopen Setup and choose **Configure** to change components. **Remove mod** restores the original game files and keeps the texture cache and other mods. Setup hides its own package from the startup mod notice when the HD interface or No Store is installed. See the [Setup guide](installer/README.md) for cache import, configuration and removal.
+Reopen Setup and choose **Configure** to change components. Use **More actions → Remove mod** to restore the original game files and keep the texture cache and other mods. See the [Setup guide](installer/README.md) for cache import, configuration and removal.
 
 ## Development
 

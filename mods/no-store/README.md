@@ -12,9 +12,9 @@ New-Item -ItemType Directory -Force work | Out-Null
     -Output work\TS3-No-Store.package
 ```
 
-If another mod replaces the managed UI, pass the package that provides the effective UI assembly with `-UIOverride`. In an HD stack this may be a catalog or other managed override loaded after the layout package.
+If another mod replaces the UI or gameplay assembly, pass the package that wins resource priority for that assembly. Use `-UIOverride` for `UI.dll` and `-GameplayOverride` for `GameplaySystems.dll`. Supply both if your mod stack overrides both assemblies.
 
-If another mod replaces the gameplay assembly, pass its winning package with `-GameplayOverride`. This applies to the HD HUD image source override when it supplies that assembly.
+## Build with the CLI
 
 The Windows CLI can build No Store on its own or with the executable fixes. Use `-ui-override` for the effective UI package. Use the PowerShell builder above for `-GameplayOverride`. [Build the CLI](../../docs/development.md#build-the-cli)
 
@@ -23,4 +23,6 @@ The Windows CLI can build No Store on its own or with the executable fixes. Use 
     -no-store-output work\TS3-No-Store.package
 ```
 
-Install one No Store variant in the mod directory and give it higher resource priority than its source packages. Other core mods that replace either assembly require a compatible build.
+## Install
+
+Install one No Store variant in the game’s `Mods/Packages` folder and give it higher resource priority than its source packages. Other core mods that replace either assembly require a compatible build.

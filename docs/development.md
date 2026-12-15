@@ -4,31 +4,40 @@ Build the portable Windows installer or rebuild individual components against a 
 
 ## Build Setup on Windows
 
-Use the Go version in [go.mod](../go.mod) or later, CMake 3.21 or later, and a Qt 6.5 or later MinGW kit with Widgets. Put the kit's C++23 compiler, `mingw32-make.exe`, and `windres.exe` on PATH. Run from the project root with the Qt kit directory set in `QT_ROOT_DIR`.
+Use the Go version in [go.mod](../go.mod) or later, CMake 3.21 or later, and the 64-bit Qt MinGW kit used by [CI](../installer/ci-qt.ps1). Put the Qt `bin` directory and its matching MinGW tools on PATH. Set `QT_ROOT_DIR` to the Qt kit directory.
 
 ```powershell
 New-Item -ItemType Directory -Force work/scratch | Out-Null
+$env:GOOS = 'windows'
+$env:GOARCH = 'amd64'
+$env:CGO_ENABLED = '0'
 go build -trimpath -o work/scratch/setup-backend.exe .
 ./installer/package.ps1 -Backend work/scratch/setup-backend.exe -QtRoot $env:QT_ROOT_DIR
 ```
 
 The build writes `work/Sims3UIHD-Setup.exe` by default. Its sibling `work/Sims3UIHDCache` is the default cache. Use `-Output` to write the EXE elsewhere.
 
-Release builds bundle the Windows x86 library for water routing and local planning during regional retries. To include it in a manual build, run the following command in WSL with the MinGW-w64 i686 Win32 compiler available. Pass `-WaterRouteDLL work/scratch/Sims3UIHDRoute.dll` to `package.ps1`.
+### Bundle the routing library
+
+For the full set of release routing optimizations, build the companion Windows x86 DLL before running `package.ps1`. Run this from the same checkout in WSL with the MinGW-w64 i686 Win32 compiler on PATH.
 
 ```sh
+mkdir -p work/scratch
 GOOS=windows GOARCH=386 CGO_ENABLED=1 CC=i686-w64-mingw32-gcc-win32 \
   CGO_CFLAGS="-O2 -msse2 -DSIMS3UIHD_LOCAL_OWN_PROJECTION -DSIMS3UIHD_LOCAL_OWN_APPEND -DSIMS3UIHD_LOCAL_OWN_LINK_WALK" \
   go build -trimpath -tags routewaterlocal -buildmode=c-shared -ldflags="-s -w -extldflags=-static" \
   -o work/scratch/Sims3UIHDRoute.dll ./cmd/route-water
 ```
 
-Use `-tags routewaterdebug` to enable `route.jsonl` beside the routing DLL.
-For a diagnostic executable that logs the stock planner, add `-fix-performance -log-native-routes` to `build-native-profile` and pair the result with the diagnostic DLL. Look for route records with `engine` set to `stock`.
+Pass `-WaterRouteDLL work/scratch/Sims3UIHDRoute.dll` to `package.ps1`. See the [regional routing library guide](../patches/route-runtime/README.md) when rebuilding the other routing libraries bundled with the backend.
 
-For a standalone executable that uses the routing DLL, pass `-fix-performance -water-route -local-route-loop` to `build-native-profile` and put the DLL beside the game executable.
+For a diagnostic build, use `-tags 'routewaterlocal,routewaterdebug'` in the DLL command above to write `route.jsonl` next to the DLL. To log the stock planner, add `-fix-performance -log-native-routes` to `build-native-profile` and place the diagnostic DLL beside the resulting executable. Stock planner records have `engine` set to `stock`.
 
-For development, `backend.exe setup prepare-inference` prepares portable Python and the image-processing dependencies in the selected cache. `backend.exe setup prepare-model` verifies or downloads IllustrationJaNai to the same cache. Both commands accept `-cache`.
+For a standalone executable using the companion DLL for water routing and local planning, pass `-fix-performance -water-route -local-route-loop` to `build-native-profile` and put the DLL beside the executable.
+
+### Prepare the texture cache tools
+
+Run `./work/scratch/setup-backend.exe setup prepare-inference -cache work/Sims3UIHDCache` to prepare portable Python and its dependencies. Use `prepare-model` with the same cache path to verify or download IllustrationJaNai.
 
 ## Checks
 
@@ -66,9 +75,9 @@ Close the game and put the patched file in place of `TS3W.exe` under the origina
 
 Use `-fix-featured-png` to build the Store thumbnail download fix separately.
 
-## Native performance fixes
+## Standalone routing queue fix
 
-Setup enables the combined native performance fixes by default. The standalone queue command writes a separate executable from the original Steam Windows 1.67.2.024037 image or the UI HD build accepted by the command.
+To build just the routing queue fix, use the original Steam Windows executable as input.
 
 ```powershell
 .\work\tools\sims3-ui-hd.exe patch-routing-queue -input $inputExe -output work\TS3W-routing.exe
@@ -82,7 +91,7 @@ Rebuild the layout packages shipped with Setup from a matching Steam installatio
 .\work\tools\sims3-ui-hd.exe build-layout-profile -game $game -output work\layout
 ```
 
-Use the package paths and priorities from the generated manifest. Pass the same `-ui-scale` to `build-layout-profile`, `build-native-profile` and `build-managed-profile` when building the components individually. Both scales use the same HD artwork. Setup builds and installs the complete set.
+Use the package paths and priorities from the generated manifest. Pass the same `-ui-scale` to `build-layout-profile`, `build-native-profile` and `build-managed-profile` when building the components individually. Review the profile options with `-h`. To keep the in-game Store available, pass `-no-store=false` to `build-managed-profile`. To keep online services available, pass `-offline=false` to `build-native-profile`.
 
 ## HD textures
 
@@ -107,7 +116,7 @@ With the game closed and the game's mod framework enabled, place the selected pa
 
 ## Release a Windows installer
 
-Run **Release builds** manually from the Actions tab to download a test build as a workflow artifact. CI builds the installer from the repository and the Qt toolchain. It needs no Steam installation or texture cache.
+Run **Release builds** manually from the GitHub Actions tab and download the installer and checksum from the `sims3-ui-hd-windows-installer` artifact. CI builds the installer from the repository and the Qt toolchain without a Steam installation or texture cache. See the [release workflow](../.github/workflows/windows.yml).
 
 Push a version tag such as `v1.2.3` to create a draft GitHub release with the verified `Sims3UIHD-Setup.exe` and its SHA-256 file. A tag such as `v1.2.3-rc.1` marks the draft as a prerelease. The draft can be reviewed and published from GitHub Releases.
 
