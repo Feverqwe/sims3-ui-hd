@@ -252,6 +252,7 @@ LOCAL_EXPORT void LOCAL_CDECL RoutePrintLocalProfile(uint32_t sequence)
 #define LOCAL_TIME_CALL(phase, call) (call)
 #endif
 
+#ifndef SIMS3UIHD_LOCAL_FUSED_RELAX
 static int local_relax_has_no_effect(const local_node *node)
 {
     const uint32_t flags = node->flags;
@@ -260,6 +261,7 @@ static int local_relax_has_no_effect(const local_node *node)
     // With a current generation, a settled node takes the side-effect-free return.
     return (flags & 0x200000) && (uint16_t)flags == (uint16_t)*generation;
 }
+#endif
 
 #ifdef SIMS3UIHD_WATER_DEBUG
 static _Thread_local FILE *local_loop_trace;
@@ -443,7 +445,7 @@ static local_node *replace_local_reference(local_node *old, local_node *next)
     return next;
 }
 
-#ifdef SIMS3UIHD_LOCAL_OWN_RELAX
+#if defined(SIMS3UIHD_LOCAL_OWN_RELAX) || defined(SIMS3UIHD_LOCAL_FUSED_RELAX)
 static int local_x87_below_or_unordered(long double left, long double right)
 {
     uint8_t below;
@@ -465,7 +467,7 @@ static float local_x87_float(float value)
     return rounded;
 }
 
-#ifndef SIMS3UIHD_LOCAL_NATIVE_RANK
+#if !defined(SIMS3UIHD_LOCAL_NATIVE_RANK) && !defined(SIMS3UIHD_LOCAL_FUSED_RELAX)
 static long double local_distance_rank(float x, float z, const float target[2])
 {
     long double distance;
@@ -487,7 +489,7 @@ static long double local_estimate_rank(local_searcher *searcher, void *context, 
     const float rounded_cost = local_x87_float(cost);
     const float z = local_x87_float(node->position_z);
     const float x = local_x87_float(node->position_x);
-#ifndef SIMS3UIHD_LOCAL_NATIVE_RANK
+#if !defined(SIMS3UIHD_LOCAL_NATIVE_RANK) && !defined(SIMS3UIHD_LOCAL_FUSED_RELAX)
     // This stock method computes only the distance to the target coordinates.
     if ((uintptr_t)estimate == 0x61ecd0) {
 #ifdef SIMS3UIHD_WATER_DEBUG
@@ -501,24 +503,34 @@ static long double local_estimate_rank(local_searcher *searcher, void *context, 
     return estimate(heuristic, x, z, level, rounded_cost, target);
 }
 
+#ifdef SIMS3UIHD_LOCAL_FUSED_RELAX
+static __attribute__((always_inline)) inline void relax_local_neighbor(
+    local_searcher *searcher, void *context, local_node *node, local_node *source,
+    uint32_t entry_flags, uint16_t generation)
+#else
 static void relax_local_neighbor(local_searcher *searcher, void *context, local_node *node, local_node *source)
+#endif
 {
     _Static_assert(__LDBL_MANT_DIG__ == 64, "Local edge scores require x87 extended precision");
     const volatile float *limit = (const void *)(uintptr_t)0x11580f4;
+#ifndef SIMS3UIHD_LOCAL_FUSED_RELAX
     const uint16_t generation = (uint16_t)*(const volatile uint32_t *)(uintptr_t)0x11580c4;
-    if ((uint16_t)node->flags != generation) {
+    uint32_t entry_flags = node->flags;
+#endif
+    if ((uint16_t)entry_flags != generation) {
         ((local_reset_fn)node->methods[0x3c / 4])(node);
         __builtin_memcpy(&node->flags, &generation, sizeof(generation));
+        entry_flags = node->flags;
     }
 
-    const uint32_t state = (node->flags >> 20) & 3;
+    const uint32_t state = (entry_flags >> 20) & 3;
     if (state > 1 || (state == 1 && !source))
         return;
 
     float x = 0, z = 0, queued_cost = 0;
     volatile double rounded_total = 0, rounded_rank = 0;
     if (source) {
-        const uint32_t frozen = (node->flags >> 22) & 1;
+        const uint32_t frozen = (entry_flags >> 22) & 1;
         const float source_x = local_x87_float(source->position_x);
         const float source_z = local_x87_float(source->position_z);
         const long double edge = ((local_edge_fn)node->methods[0x30 / 4])(node, context, source,
@@ -541,6 +553,10 @@ static void relax_local_neighbor(local_searcher *searcher, void *context, local_
         }
     }
 
+#ifdef SIMS3UIHD_LOCAL_FUSED_RELAX
+    typedef void (LOCAL_THISCALL *local_set_predecessor_fn)(local_node *, local_node *);
+    ((local_set_predecessor_fn)(uintptr_t)0x61bb40)(node, source);
+#else
     local_node *old = node->predecessor;
     if (old != source) {
         if (source)
@@ -549,6 +565,7 @@ static void relax_local_neighbor(local_searcher *searcher, void *context, local_
         if (old)
             release_local_node(old);
     }
+#endif
     if (source && !(node->flags & 0x400000)) {
         node->position_x = x;
         node->position_z = z;
@@ -789,7 +806,7 @@ static local_candidate *find_local_candidate(local_searcher *searcher, const loc
 
     local_candidate *entry = searcher->candidate_buckets[(position ^ identity) % 10007u];
     while (entry) {
-        if (entry->hash_position == position && entry->hash_identity == identity) {
+        if (__builtin_expect(entry->hash_position == position, 0) && entry->hash_identity == identity) {
             if (entry == searcher->candidate_end)
                 return NULL;
             if (cached)
@@ -973,6 +990,21 @@ static void update_local_parent(local_parent_record *parent, void *context,
             ++node->references;
             local_node *source = parent->node;
             if (node != source) {
+#ifdef SIMS3UIHD_LOCAL_FUSED_RELAX
+                const uint32_t flags = node->flags;
+                const uint16_t generation = (uint16_t)*(const volatile uint32_t *)(uintptr_t)0x11580c4;
+                // Old generations must reach the native reset before using the node state.
+                if ((flags & 0x200000u) && (uint16_t)flags == generation) {
+                    record_local_relax(node, source, 1);
+                } else if (source && (uintptr_t)node->methods[0x30 / 4] == 0x61af80u) {
+                    record_local_relax(node, source, 0);
+                    LOCAL_TIME_CALL(local_relaxation,
+                        relax_local_neighbor(searcher, context, node, source, flags, generation));
+                } else {
+                    LOCAL_TIME_CALL(local_relaxation,
+                        ((local_relax_fn)(uintptr_t)0x61e030)(searcher, context, node, source));
+                }
+#else
 #ifndef SIMS3UIHD_LOCAL_PRIOR
                 if (local_relax_has_no_effect(node))
                     record_local_relax(node, source, 1);
@@ -986,6 +1018,7 @@ static void update_local_parent(local_parent_record *parent, void *context,
                     LOCAL_TIME_CALL(local_relaxation, ((local_relax_fn)(uintptr_t)0x61e030)(searcher, context, node, source));
 #endif
                 }
+#endif
             }
             release_local_node(node);
         }

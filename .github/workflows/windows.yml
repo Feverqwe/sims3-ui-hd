@@ -25,7 +25,7 @@ jobs:
           GOARCH: '386'
           CGO_ENABLED: '1'
           CC: i686-w64-mingw32-gcc-win32
-          CGO_CFLAGS: -O2 -msse2 -DSIMS3UIHD_LOCAL_OWN_PROJECTION -DSIMS3UIHD_LOCAL_OWN_APPEND -DSIMS3UIHD_LOCAL_OWN_LINK_WALK
+          CGO_CFLAGS: -O2 -msse2 -DSIMS3UIHD_LOCAL_OWN_PROJECTION -DSIMS3UIHD_LOCAL_OWN_APPEND -DSIMS3UIHD_LOCAL_OWN_LINK_WALK -DSIMS3UIHD_LOCAL_FUSED_RELAX
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686-win32

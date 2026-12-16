@@ -24,7 +24,7 @@ For the full set of release routing optimizations, build the companion Windows x
 ```sh
 mkdir -p work/scratch
 GOOS=windows GOARCH=386 CGO_ENABLED=1 CC=i686-w64-mingw32-gcc-win32 \
-  CGO_CFLAGS="-O2 -msse2 -DSIMS3UIHD_LOCAL_OWN_PROJECTION -DSIMS3UIHD_LOCAL_OWN_APPEND -DSIMS3UIHD_LOCAL_OWN_LINK_WALK" \
+  CGO_CFLAGS="-O2 -msse2 -DSIMS3UIHD_LOCAL_OWN_PROJECTION -DSIMS3UIHD_LOCAL_OWN_APPEND -DSIMS3UIHD_LOCAL_OWN_LINK_WALK -DSIMS3UIHD_LOCAL_FUSED_RELAX" \
   go build -trimpath -tags routewaterlocal -buildmode=c-shared -ldflags="-s -w -extldflags=-static" \
   -o work/scratch/Sims3UIHDRoute.dll ./cmd/route-water
 ```
