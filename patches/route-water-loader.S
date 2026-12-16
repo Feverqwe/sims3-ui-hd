@@ -61,14 +61,36 @@
 water_dispatch:
     dispatch_route cached_water, 0x620560
 
+.ifdef route_neighbors
+.org 0x24, 0x90
+obstacle_insert_original:
+    sub esp, 8
+    push ebx
+    push ebp
+    stock_jump 0x62d535
+.endif
 .org 0x30, 0x90
 candidate_dispatch:
     dispatch_route cached_candidate, 0x667db0
 
+.ifdef route_neighbors
+.org 0x54, 0x90
+obstacle_erase_original:
+    mov edx, [esp + 0x0c]
+    push ebx
+    stock_jump 0x62c1c5
+.endif
 .org 0x60, 0x90
 candidate_type_dispatch:
     dispatch_route cached_candidate_type, 0x6685b0
 
+.ifdef route_neighbors
+.org 0x84, 0x90
+full_event_original:
+    push ebx
+    mov ebx, [esp + 8]
+    stock_jump 0xab1e65
+.endif
 .org 0x90, 0x90
 start_go:
     xor eax, eax
@@ -153,6 +175,9 @@ candidate_export:
     resolve_route log_lot_name, cached_log_lot
     resolve_route log_manager_name, cached_log_manager
     resolve_route local_loop_name, cached_local_loop
+.ifdef route_neighbors
+    call resolve_neighbor_entries
+.endif
 done:
     mov dword ptr [loader_state], 2
     pop esi
@@ -189,6 +214,11 @@ local_loop_name:
 dll_name:
     .short 'S','i','m','s','3','U','I','H','D','R','o','u','t','e','.','d','l','l',0
 
+.ifdef route_neighbors
+.org 0x3e8, 0x90
+    .byte 0xe9
+    .long startup_full_event - . - 4
+.endif
 .org 0x400, 0x90
     dispatch_route cached_log_explicit, image_base + 0x500
 .org 0x430, 0x90
@@ -392,3 +422,7 @@ water_cell_index_stock:
     add esp, 8
     pop esi
     stock_jump 0x66d850
+
+.ifdef route_neighbors
+.include "route-neighbor-loader.S"
+.endif

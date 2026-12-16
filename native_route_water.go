@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -84,6 +85,9 @@ const routeWaterCellIndexCode = "9090909090909090909090a12c502c0185c075225351b80
 	"dd0c248b3424c1ee020faf7104d9442414d8a2b4000000dd0c248b0424" +
 	"c1e80201f083c4085ec2100083c4085ee9d2903aff"
 
+//go:embed installer/native-route-neighbor-loader.bin
+var routeNeighborLoader []byte
+
 func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, error) {
 	type routeTransfer struct {
 		site, stock, replacement int
@@ -91,7 +95,7 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 	}
 	type routeEntry struct {
 		site, replacement int
-		prefix            [6]byte
+		prefix            string
 	}
 	var transfers []routeTransfer
 	if routing.waterRoute {
@@ -120,20 +124,39 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 			routeTransfer{0x633594, 0x61e500, routeWaterLoaderAddress + 0x4c0, 0xe8},
 		)
 		entries = []routeEntry{
-			{0x7642c0, routeWaterLoaderAddress + 0x400, [6]byte{0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf0}},
-			{0x7641d0, routeWaterLoaderAddress + 0x430, [6]byte{0x83, 0xec, 0x58, 0x0f, 0x57, 0xc0}},
-			{0x82c6e0, routeWaterLoaderAddress + 0x540, [6]byte{0x81, 0xec, 0xd8, 0, 0, 0}},
+			{0x7642c0, routeWaterLoaderAddress + 0x400, "\x55\x8b\xec\x83\xe4\xf0"},
+			{0x7641d0, routeWaterLoaderAddress + 0x430, "\x83\xec\x58\x0f\x57\xc0"},
+			{0x82c6e0, routeWaterLoaderAddress + 0x540, "\x81\xec\xd8\x00\x00\x00"},
 		}
 	}
 	if routing.localRouteLoop {
 		transfers = append(transfers, routeTransfer{0x65f582, 0x6410b0, routeWaterLoaderAddress + 0x620, 0xe8})
 		entries = append(entries, routeEntry{0x61e642, routeWaterLoaderAddress + 0x580,
-			[6]byte{0x8b, 0x47, 0x18, 0x8b, 0x48, 0x14}})
+			"\x8b\x47\x18\x8b\x48\x14"})
+	}
+
+	if routing.neighborReuse {
+		transfers = append(transfers, routeTransfer{0x82c7ad, 0x81b2a0, routeWaterLoaderAddress + 0x7b0, 0xe8})
+		entries = append(entries,
+			routeEntry{0x82b810, routeWaterLoaderAddress + 0x7d0, "\x55\x8b\xe9\x80\xbd\x74\x09\x00\x00\x00"},
+			routeEntry{0x62d530, routeWaterLoaderAddress + 0x780, "\x83\xec\x08\x53\x55"},
+			routeEntry{0x62c1c0, routeWaterLoaderAddress + 0x797, "\x8b\x54\x24\x0c\x53"},
+			routeEntry{0xab1e60, routeWaterLoaderAddress + 0x3e8, "\x53\x8b\x5c\x24\x08"},
+			routeEntry{0x666a53, routeWaterLoaderAddress + 0x920, "\x0f\x84\xfb\x00\x00\x00"},
+			routeEntry{0x666b50, routeWaterLoaderAddress + 0x990, "\xc6\x43\x4c\x00\x5f\x5e\x5d\x5b"},
+			routeEntry{0x66a327, routeWaterLoaderAddress + 0xc00, "\x8b\x47\x08\x89\x46\x08"},
+			routeEntry{0x66a050, routeWaterLoaderAddress + 0xc40, "\x8b\x40\x04\x24\x03"},
+			routeEntry{0x66a0eb, routeWaterLoaderAddress + 0xc80, "\x8b\x54\x8a\x0c\xc1\xe1\x08"},
+			routeEntry{0x669fb0, routeWaterLoaderAddress + 0xcc0, "\x8b\x44\x24\x04\x3b\x41\x0c"},
+			routeEntry{0x669fbe, routeWaterLoaderAddress + 0xd00, "\x3b\x41\x10\x75\x08"},
+			routeEntry{0x669fcb, routeWaterLoaderAddress + 0xd40, "\x3b\x41\x14\x75\x08"},
+			routeEntry{0x669fd8, routeWaterLoaderAddress + 0xd80, "\x33\xd2\x3b\x41\x18"},
+		)
 	}
 
 	for _, entry := range entries {
 		at := entry.site - imageBase
-		if at+len(entry.prefix) > len(image) || !bytes.Equal(image[at:at+len(entry.prefix)], entry.prefix[:]) {
+		if at+len(entry.prefix) > len(image) || !bytes.Equal(image[at:at+len(entry.prefix)], []byte(entry.prefix)) {
 			return nil, fmt.Errorf("unexpected Steam planner entry at %#x", entry.site)
 		}
 	}
@@ -145,15 +168,20 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 		}
 	}
 
-	loaderCode := routeWaterLoader
-	stateSize := 44
-	if routing.waterRoute {
-		loaderCode += routeWaterCellIndexCode
-		stateSize += 4 // Cached native or SSE3 water-cell index function.
-	}
-	loader, err := hex.DecodeString(loaderCode)
-	if err != nil {
-		return nil, err
+	loader := routeNeighborLoader
+	stateSize := 0x74
+	if !routing.neighborReuse {
+		loaderCode := routeWaterLoader
+		stateSize = 44
+		if routing.waterRoute {
+			loaderCode += routeWaterCellIndexCode
+			stateSize += 4 // Cached native or SSE3 water-cell index function.
+		}
+		var err error
+		loader, err = hex.DecodeString(loaderCode)
+		if err != nil {
+			return nil, err
+		}
 	}
 	image, codeAddress, _, err := appendPESection(image, loader, ".watergo", 0x60000020)
 	if err != nil {
@@ -172,7 +200,10 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 	}
 	for _, entry := range entries {
 		offset := entry.site - imageBase
-		image[offset], image[offset+5] = 0xe9, 0x90
+		image[offset] = 0xe9
+		for i := 5; i < len(entry.prefix); i++ {
+			image[offset+i] = 0x90
+		}
 		binary.LittleEndian.PutUint32(image[offset+1:], uint32(entry.replacement-entry.site-5))
 	}
 	return image, nil

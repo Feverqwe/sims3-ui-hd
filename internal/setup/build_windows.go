@@ -260,7 +260,8 @@ func buildSetupExecutable(ctx context.Context, stock, output string, selected co
 		"-hide-managed-mod-entry=" + strconv.FormatBool(selected.UI || selected.NoStore),
 		"-water-route=" + strconv.FormatBool(waterRoute),
 		"-local-route-loop=" + strconv.FormatBool(waterRoute),
-		"-regional-route-optimizations=" + strconv.FormatBool(waterRoute)}
+		"-regional-route-optimizations=" + strconv.FormatBool(waterRoute),
+		"-route-neighbor-reuse=" + strconv.FormatBool(waterRoute)}
 	return buildExecutable(ctx, append(args, selected.nativeArgs()...)...)
 }
 

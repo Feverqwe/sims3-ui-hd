@@ -3,9 +3,19 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if defined(SIMS3UIHD_WATER_DEBUG) || defined(SIMS3UIHD_LOCAL_TIMING)
+// The index relies on the shared gather and its live candidate table.
+#if defined(SIMS3UIHD_LOCAL_OWN_PROJECTION) && defined(SIMS3UIHD_LOCAL_OWN_LINK_WALK) && \
+    defined(SIMS3UIHD_LOCAL_OWN_APPEND) && !defined(SIMS3UIHD_LOCAL_NATIVE_LOOKUP) && \
+    !defined(SIMS3UIHD_LOCAL_PRIOR) && !defined(SIMS3UIHD_LOCAL_NATIVE_GATHER)
+#define LOCAL_HAS_CACHEABLE_GATHER
+#endif
+
+#if defined(SIMS3UIHD_WATER_DEBUG) || defined(SIMS3UIHD_LOCAL_TIMING) || defined(LOCAL_HAS_CACHEABLE_GATHER)
 #include <windows.h>
 #include <stdio.h>
+#endif
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+#include <string.h>
 #endif
 #ifdef SIMS3UIHD_WATER_DEBUG
 #include <stdlib.h>
@@ -121,6 +131,13 @@ typedef struct {
     local_cell_vector temporary_points;
     local_direction_vector geometry;
 } local_frame;
+
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+#include "local_neighbor_scope.h"
+#include "local_neighbor_index.h"
+#else
+typedef struct neighbor_capture neighbor_capture;
+#endif
 
 _Static_assert(offsetof(local_node, references) == 4 && offsetof(local_node, predecessor) == 0x18 &&
     offsetof(local_node, parent) == 0x1c && offsetof(local_node, cost) == 0x20 && offsetof(local_node, rank) == 0x24 &&
@@ -723,10 +740,15 @@ static void project_known_local_cell(local_cell *point, const void *source, uint
 }
 
 static void project_local_direction(local_parent_record *source, local_cell *point,
-    local_direction_vector *directions, uint32_t first, uint32_t second, uint32_t side)
+    local_direction_vector *directions, uint32_t first, uint32_t second, uint32_t side, neighbor_capture *capture)
 {
+    (void)capture;
     uint8_t kind = local_projected_kind(source->kind);
     if (!kind) {
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+        if (capture && (!directions->begin || directions->begin == directions->capacity))
+            capture->invalid = 1;
+#endif
         // Layout conversion and a transition to kind zero keep the engine path.
         ((local_project_fn)(uintptr_t)0x66b8d0)(source, source, point, directions, first, second, side);
         return;
@@ -784,17 +806,10 @@ static void push_local_cell(local_cell_vector *points, const local_cell *point)
         ((local_copy_cell_fn)(uintptr_t)0x669d80)(end, point);
 }
 
-static local_candidate *find_local_candidate(local_searcher *searcher, const local_cell *cell,
-    const local_candidate_cache *cache)
+#ifndef SIMS3UIHD_LOCAL_NATIVE_LOOKUP
+static inline local_candidate *find_local_candidate_key(local_searcher *searcher,
+    uint32_t position, uint32_t identity, const local_candidate_cache *cache)
 {
-#ifdef SIMS3UIHD_LOCAL_NATIVE_LOOKUP
-    (void)cache;
-    return ((local_candidate_fn)(uintptr_t)0x664590)(searcher, cell);
-#else
-    const uint32_t packed = cell->fields[5];
-    const uint32_t *region = (const void *)(uintptr_t)cell->fields[0];
-    const uint32_t position = (packed & 0x0fff0fffu) | ((packed >> 16) & 0xf000u);
-    const uint32_t identity = (region[0x50 / 4] << 12) | ((packed >> 4) & 0xf00u) | (uint8_t)cell->fields[6];
     local_candidate_cache_entry *cached = NULL;
     if (cache->epoch) {
         const uint32_t mixed = position * UINT32_C(0x9e3779b1) + identity * UINT32_C(0x85ebca6b);
@@ -817,15 +832,38 @@ static local_candidate *find_local_candidate(local_searcher *searcher, const loc
         entry = link ? (local_candidate *)(link - offsetof(local_candidate, hash_next)) : NULL;
     }
     return NULL;
-#endif
 }
+#endif
 
 static void push_local_candidate(local_neighbor_vector *neighbors, local_searcher *searcher, const local_cell *cell,
-    const local_candidate_cache *cache)
+    const local_candidate_cache *cache, neighbor_capture *capture)
 {
-    local_candidate *entry = find_local_candidate(searcher, cell, cache);
-    if (!entry)
+    (void)capture;
+#ifdef SIMS3UIHD_LOCAL_NATIVE_LOOKUP
+    (void)cache;
+    local_candidate *entry = ((local_candidate_fn)(uintptr_t)0x664590)(searcher, cell);
+#else
+    const uint32_t packed = cell->fields[5];
+    const uint32_t *region = (const void *)(uintptr_t)cell->fields[0];
+    const uint32_t position = (packed & 0x0fff0fffu) | ((packed >> 16) & 0xf000u);
+    const uint32_t region_id = region[0x50 / 4];
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+    if (capture)
+        record_neighbor_dependency(capture, region + 0x50 / 4, region_id);
+#endif
+    const uint32_t identity = (region_id << 12) | ((packed >> 4) & 0xf00u) | (uint8_t)cell->fields[6];
+    local_candidate *entry = find_local_candidate_key(searcher, position, identity, cache);
+#endif
+    if (!entry) {
         entry = ((local_candidate_fn)(uintptr_t)0x61c2c0)(searcher, cell);
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+        if (capture) {
+            capture->created = 1;
+            if (!entry || entry->hash_position != position || entry->hash_identity != identity)
+                capture->invalid = 1;
+        }
+#endif
+    }
     local_candidate **end = neighbors->end;
     const int has_capacity = (uintptr_t)end < (uintptr_t)neighbors->capacity;
     if (has_capacity && end && entry && entry->owner.references - 1u < UINT32_MAX - 1u) {
@@ -858,33 +896,57 @@ static void push_local_candidate(local_neighbor_vector *neighbors, local_searche
 
 static void append_local_direction(local_neighbor_vector *neighbors, local_cell_vector *points,
     local_searcher *searcher, local_cell *point, uint32_t first, uint32_t second,
-    const local_candidate_cache *cache)
+    const local_candidate_cache *cache, neighbor_capture *capture)
 {
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+    check_neighbor_coordinates(capture, point);
+#endif
     push_local_cell(points, point);
     while (points->begin != points->end) {
         local_cell *last = points->end - 1;
         local_cell cell;
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+        if (capture && (last->methods != (const void *)(uintptr_t)0x107396c ||
+            (uintptr_t)last->methods[0] != 0x624f80))
+            capture->invalid = 1;
+        check_neighbor_coordinates(capture, last);
+#endif
         ((local_copy_cell_fn)(uintptr_t)0x669d80)(&cell, last);
         points->end = last;
         ((local_dispose_cell_fn)last->methods[0])(last, 0);
 
         const uint32_t *link = (const void *)(uintptr_t)cell.fields[2];
         const uint32_t kind = (uint8_t)cell.fields[6];
-        if (link && kind < 21 && ((link[1] & 3) == 1 || !(link[1] & (1u << (kind + 3))))) {
-            ((local_link_cell_fn)(uintptr_t)0x66a040)(&cell, first, point);
-            push_local_cell(points, point);
-            ((local_link_cell_fn)(uintptr_t)0x66a040)(&cell, second, point);
-            push_local_cell(points, point);
-        } else {
-            push_local_candidate(neighbors, searcher, &cell, cache);
+        if (link && kind < 21) {
+            uint32_t flags = link[1];
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+            if (capture)
+                record_neighbor_dependency(capture, link + 1, flags);
+#endif
+            if ((flags & 3) == 1 || !(flags & (1u << (kind + 3)))) {
+                ((local_link_cell_fn)(uintptr_t)0x66a040)(&cell, first, point);
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+                check_neighbor_coordinates(capture, point);
+#endif
+                push_local_cell(points, point);
+                ((local_link_cell_fn)(uintptr_t)0x66a040)(&cell, second, point);
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+                check_neighbor_coordinates(capture, point);
+#endif
+                push_local_cell(points, point);
+                continue;
+            }
         }
+        push_local_candidate(neighbors, searcher, &cell, cache, capture);
     }
 }
 #endif
 
 #ifdef SIMS3UIHD_LOCAL_OWN_LINK_WALK
-static void walk_local_links(local_cell *point, local_direction_vector *directions, const uint8_t turns[4])
+static void walk_local_links(local_cell *point, local_direction_vector *directions, const uint8_t turns[4],
+    neighbor_capture *capture)
 {
+    (void)capture;
     const uint8_t *transitions = (const void *)(uintptr_t)0xfee518;
     while (directions->end != directions->begin) {
         const uint32_t *link = (const void *)(uintptr_t)point->fields[2];
@@ -893,6 +955,10 @@ static void walk_local_links(local_cell *point, local_direction_vector *directio
             return;
 
         const uint32_t flags = link[1];
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+        if (capture)
+            record_neighbor_dependency(capture, link + 1, flags);
+#endif
         const int changes_level = (flags & 3) == 1;
         if (!changes_level && (flags & (1u << (kind + 3))))
             return;
@@ -914,27 +980,18 @@ static void walk_local_links(local_cell *point, local_direction_vector *directio
 }
 #endif
 
-static void update_local_parent(local_parent_record *parent, void *context,
+static inline void gather_local_neighbors(local_parent_record *parent,
     local_searcher *searcher, local_frame *frame,
-    const local_candidate_cache *cache)
+    const local_candidate_cache *cache, neighbor_capture *capture)
 {
     (void)cache;
-    if (!parent->node || !(parent->flags & 0x400))
-        return;
-    parent->flags &= ~0x400u;
+    (void)capture;
     local_neighbor_vector *neighbors = &frame->neighbors;
-#ifdef SIMS3UIHD_LOCAL_PRIOR
-    ((local_clear_fn)(uintptr_t)0x61bce0)(neighbors, neighbors->begin, neighbors->end);
-    neighbors->end = neighbors->begin;
-#endif
 #if defined(SIMS3UIHD_LOCAL_PRIOR) || defined(SIMS3UIHD_LOCAL_NATIVE_GATHER)
     // Gathering clears the previous contents before reading or appending candidates.
     ((local_neighbors_fn)(uintptr_t)0x66b9c0)(parent, searcher, neighbors,
         &frame->geometry, &frame->temporary_points);
 #else
-    RouteRecordLocalLoop(parent->node, 7);
-    ((local_clear_fn)(uintptr_t)0x61bce0)(neighbors, neighbors->begin, neighbors->end);
-    neighbors->end = neighbors->begin;
     if (parent->cell_data || parent->kind) {
         static const uint8_t sides[][4] = {{0, 1, 2, 3}, {1, 3, 0, 2}, {2, 3, 0, 1}, {0, 2, 1, 3}};
         static const uint8_t walks[][4] = {{2, 3, 0, 1}, {1, 0, 3, 2}};
@@ -956,26 +1013,116 @@ static void update_local_parent(local_parent_record *parent, void *context,
             const uint8_t *side = sides[direction], *walk = walks[direction & 1];
 #ifdef SIMS3UIHD_LOCAL_OWN_PROJECTION
             LOCAL_TIME_CALL(local_projection, project_local_direction(parent, &point, directions,
-                side[0], side[1], direction));
+                side[0], side[1], direction, capture));
 #else
             LOCAL_TIME_CALL(local_projection, ((local_project_fn)(uintptr_t)0x66b8d0)(parent, parent, &point,
                 directions, side[0], side[1], direction));
 #endif
 #ifdef SIMS3UIHD_LOCAL_OWN_LINK_WALK
-            LOCAL_TIME_CALL(local_links, walk_local_links(&point, directions, walk));
+            LOCAL_TIME_CALL(local_links, walk_local_links(&point, directions, walk, capture));
 #else
             LOCAL_TIME_CALL(local_links, ((local_walk_links_fn)(uintptr_t)0x66ac60)(parent, parent, &point,
                 directions, walk[0], walk[1], walk[2], walk[3], direction));
 #endif
 #ifdef SIMS3UIHD_LOCAL_OWN_APPEND
             record_local_append_direction(side[2], side[3], direction);
-            LOCAL_TIME_CALL(local_append, append_local_direction(neighbors, points, searcher, &point, side[2], side[3], cache));
+            LOCAL_TIME_CALL(local_append, append_local_direction(neighbors, points, searcher, &point,
+                side[2], side[3], cache, capture));
 #else
             LOCAL_TIME_CALL(local_append, ((local_append_neighbors_fn)(uintptr_t)0x66b6e0)(parent, &point,
                 neighbors, points, searcher, side[2], side[3], direction));
 #endif
         }
     }
+#endif
+}
+
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+#include "local_neighbor_publish.h"
+#endif
+
+#if defined(LOCAL_HAS_CACHEABLE_GATHER) && defined(SIMS3UIHD_LOCAL_NEIGHBOR_ORDER)
+typedef void (LOCAL_CDECL *neighbor_publication_hook)(void);
+static _Thread_local neighbor_publication_hook observe_neighbor_publication;
+static _Thread_local unsigned observed_neighbor_pop;
+static _Thread_local int observe_first_indexed_publication;
+
+LOCAL_EXPORT void LOCAL_CDECL RouteArmNeighborPublication(unsigned pop, int first_indexed, neighbor_publication_hook hook)
+{
+    observed_neighbor_pop = pop;
+    observe_first_indexed_publication = first_indexed;
+    observe_neighbor_publication = hook;
+}
+
+static uint64_t neighbor_publication_digest(const local_neighbor_vector *neighbors)
+{
+    uint64_t digest = UINT64_C(14695981039346656037);
+    for (local_candidate *const *entry = neighbors->begin; entry != neighbors->end; ++entry) {
+        digest = (digest ^ ((*entry) ? (*entry)->hash_position : 0)) * UINT64_C(1099511628211);
+        digest = (digest ^ ((*entry) ? (*entry)->hash_identity : 0)) * UINT64_C(1099511628211);
+    }
+    return digest;
+}
+
+static void report_neighbor_publication(const local_neighbor_vector *neighbors, int indexed)
+{
+    if (!observe_neighbor_publication)
+        return;
+    if (observe_first_indexed_publication ? (!indexed || neighbor_order_pops < observed_neighbor_pop) :
+        neighbor_order_pops != observed_neighbor_pop)
+        return;
+    const neighbor_publication_hook hook = observe_neighbor_publication;
+    observe_neighbor_publication = NULL;
+    const unsigned count = neighbors->end - neighbors->begin;
+    printf("inner_neighbor_publication phase=published pop=%u count=%u indexed=%d hits=%u digest=%016llx\n",
+        neighbor_order_pops, count, indexed, neighbor_hits, (unsigned long long)neighbor_publication_digest(neighbors));
+    fflush(stdout);
+    hook();
+    printf("inner_neighbor_publication phase=resumed pop=%u count=%u indexed=%d hits=%u digest=%016llx\n",
+        neighbor_order_pops, (unsigned)(neighbors->end - neighbors->begin), indexed, neighbor_hits,
+        (unsigned long long)neighbor_publication_digest(neighbors));
+    fflush(stdout);
+}
+#endif
+
+static void update_local_parent(local_parent_record *parent, void *context,
+    local_searcher *searcher, local_frame *frame,
+    const local_candidate_cache *cache)
+{
+    if (!parent->node || !(parent->flags & 0x400))
+        return;
+    parent->flags &= ~0x400u;
+    local_neighbor_vector *neighbors = &frame->neighbors;
+#if !defined(SIMS3UIHD_LOCAL_PRIOR) && !defined(SIMS3UIHD_LOCAL_NATIVE_GATHER)
+    RouteRecordLocalLoop(parent->node, 7);
+#endif
+#if defined(SIMS3UIHD_LOCAL_PRIOR) || !defined(SIMS3UIHD_LOCAL_NATIVE_GATHER)
+    ((local_clear_fn)(uintptr_t)0x61bce0)(neighbors, neighbors->begin, neighbors->end);
+    neighbors->end = neighbors->begin;
+#endif
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+    int indexed = 0;
+    if (neighbor_admitted && neighbor_sampling)
+        sample_neighbor_source(parent, frame);
+    if (neighbor_admitted && !neighbor_sampling) {
+#ifdef SIMS3UIHD_LOCAL_NEIGHBOR_ORDER
+        if (neighbor_catch_test) {
+            indexed = neighbor_catch_test(gather_indexed_neighbors, parent, searcher, frame, cache);
+            if (indexed < 0) {
+                gather_local_neighbors(parent, searcher, frame, cache, NULL);
+                indexed = 0;
+            }
+        } else
+#endif
+        indexed = gather_indexed_neighbors(parent, searcher, frame, cache);
+    } else
+#endif
+        gather_local_neighbors(parent, searcher, frame, cache, NULL);
+#if defined(LOCAL_HAS_CACHEABLE_GATHER) && defined(SIMS3UIHD_LOCAL_NEIGHBOR_ORDER)
+    if (observe_neighbor_publication)
+        report_neighbor_publication(neighbors, indexed);
+#elif defined(LOCAL_HAS_CACHEABLE_GATHER)
+    (void)indexed;
 #endif
 
     for (local_candidate **entry = neighbors->begin; entry != neighbors->end; ++entry) {
@@ -1029,6 +1176,10 @@ static void update_local_parent(local_parent_record *parent, void *context,
 LOCAL_EXPORT uint64_t LOCAL_CDECL RouteLocalTransitionLoop(local_frame *frame,
     const local_arguments *arguments, local_searcher *searcher)
 {
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+    if (neighbor_admitted && neighbor_sampling)
+        start_neighbor_search();
+#endif
 #ifdef SIMS3UIHD_LOCAL_TIMING
     const int64_t began = begin_local_sample(local_loop);
 #endif
@@ -1044,8 +1195,15 @@ LOCAL_EXPORT uint64_t LOCAL_CDECL RouteLocalTransitionLoop(local_frame *frame,
     const local_candidate_cache cache = {0};
 #endif
     local_node *current = NULL, *best = NULL;
+#if defined(LOCAL_HAS_CACHEABLE_GATHER) && defined(SIMS3UIHD_LOCAL_NEIGHBOR_ORDER)
+    const int record_order = neighbor_order_enabled;
+#endif
     do {
         current = take_local_node(searcher, current);
+#if defined(LOCAL_HAS_CACHEABLE_GATHER) && defined(SIMS3UIHD_LOCAL_NEIGHBOR_ORDER)
+        if (record_order)
+            record_neighbor_pop(searcher, current);
+#endif
         RouteRecordLocalLoop(current, 3);
         current->flags = (current->flags & ~0x100000u) | 0x200000u;
         RouteRecordLocalLoop(current, 0);

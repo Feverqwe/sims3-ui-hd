@@ -78,7 +78,7 @@ type nativeOptions struct {
 }
 
 type nativeRoutingOptions struct {
-	waterRoute, focusedRouteFilters, nativeRouteLog, localRouteLoop bool
+	waterRoute, focusedRouteFilters, nativeRouteLog, localRouteLoop, neighborReuse bool
 }
 
 // These call sites select physical thumbnail dimensions and keep the original
@@ -276,6 +276,7 @@ func runBuildNativeProfile(args []string) error {
 	focusedRouteFilters := flags.Bool("test-route-filters", false, "enable the x86 candidate filters for standalone testing")
 	nativeRouteLog := flags.Bool("log-native-routes", false, "record stock planner requests with the diagnostic x86 DLL")
 	localRouteLoop := flags.Bool("local-route-loop", false, "enable the companion x86 local route loop during regional candidate retries")
+	neighborReuse := flags.Bool("route-neighbor-reuse", false, "reuse local routing neighbors within a request")
 	regionalRouteOptimizations := flags.Bool("regional-route-optimizations", false, "enable the companion x86 regional routing libraries and saved exit fixes")
 	flags.BoolVar(localRouteLoop, "test-local-route-loop", false, "alias for -local-route-loop")
 	hideManagedModEntry := flags.Bool("hide-managed-mod-entry", false, "omit the Setup managed package from the startup mod list")
@@ -303,6 +304,9 @@ func runBuildNativeProfile(args []string) error {
 	if *focusedRouteFilters && !*performance {
 		return fmt.Errorf("-test-route-filters requires -fix-performance")
 	}
+	if *neighborReuse && (!*performance || !*waterRoute || !*localRouteLoop || *nativeRouteLog || *focusedRouteFilters) {
+		return fmt.Errorf("-route-neighbor-reuse requires the standard optimized routing profile")
+	}
 	if *regionalRouteOptimizations && (!*performance || !*waterRoute || !*localRouteLoop || *nativeRouteLog || *focusedRouteFilters) {
 		return fmt.Errorf("-regional-route-optimizations requires the standard optimized routing profile")
 	}
@@ -323,7 +327,7 @@ func runBuildNativeProfile(args []string) error {
 		regionalRouteOptimizations: *regionalRouteOptimizations,
 		routing: nativeRoutingOptions{
 			waterRoute: *waterRoute, focusedRouteFilters: *focusedRouteFilters,
-			nativeRouteLog: *nativeRouteLog, localRouteLoop: *localRouteLoop,
+			nativeRouteLog: *nativeRouteLog, localRouteLoop: *localRouteLoop, neighborReuse: *neighborReuse,
 		},
 	})
 	if err != nil {

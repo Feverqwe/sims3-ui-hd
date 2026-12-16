@@ -31,9 +31,9 @@ GOOS=windows GOARCH=386 CGO_ENABLED=1 CC=i686-w64-mingw32-gcc-win32 \
 
 Pass `-WaterRouteDLL work/scratch/Sims3UIHDRoute.dll` to `package.ps1`. See the [regional routing library guide](../patches/route-runtime/README.md) when rebuilding the other routing libraries bundled with the backend.
 
-For a diagnostic build, use `-tags 'routewaterlocal,routewaterdebug'` in the DLL command above to write `route.jsonl` next to the DLL. To log the stock planner, add `-fix-performance -log-native-routes` to `build-native-profile` and place the diagnostic DLL beside the resulting executable. Stock planner records have `engine` set to `stock`.
+For a diagnostic build, append `routewaterdebug` to the DLL build tags to write `route.jsonl` next to the DLL. To log the stock planner, add `-fix-performance -log-native-routes` to `build-native-profile` and place the diagnostic DLL beside the resulting executable. Stock planner records have `engine` set to `stock`.
 
-For a standalone executable using the companion DLL for water routing and local planning, pass `-fix-performance -water-route -local-route-loop` to `build-native-profile` and put the DLL beside the executable.
+For a standalone executable with the full routing profile, pass `-fix-performance -water-route -local-route-loop -regional-route-optimizations -route-neighbor-reuse` to `build-native-profile` and put the companion DLL beside the executable.
 
 ### Prepare the texture cache tools
 
