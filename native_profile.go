@@ -72,6 +72,7 @@ func applyNativeProfile(stock, delta []byte) ([]byte, error) {
 type nativeOptions struct {
 	ui, thumbnails, fix4k, offline, intro, fps, loading bool
 	d3d9On12, uiScale150, routingQueue, performance     bool
+	fixFullscreenGamma                                  bool
 	hideManagedModEntry                                 bool
 	regionalRouteOptimizations                          bool
 	routing                                             nativeRoutingOptions
@@ -209,6 +210,11 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if enabled.fixFullscreenGamma {
+		if err := patchFullscreenGamma(image); err != nil {
+			return nil, err
+		}
+	}
 	if enabled.routingQueue && !enabled.performance {
 		image, err = patchRoutingQueue(image)
 		if err != nil {
@@ -266,6 +272,7 @@ func runBuildNativeProfile(args []string) error {
 	thumbnails := flags.Bool("thumbnails", true, "double thumbnails")
 	fix4k := flags.Bool("fix-4k", true, "fix PNG decoding leaks and reject incomplete Store thumbnails")
 	d3d9On12 := flags.Bool("d3d9on12", false, "use the Windows Direct3D 9 on Direct3D 12 runtime")
+	fullscreenGamma := flags.Bool("fix-fullscreen-gamma", false, "correct gamma in fullscreen captures")
 	offline := flags.Bool("offline", true, "disable network sessions")
 	intro := flags.Bool("skip-intro", true, "skip intro movies")
 	fps := flags.Bool("frame-cap", true, "limit presentation to 120 FPS")
@@ -323,6 +330,7 @@ func runBuildNativeProfile(args []string) error {
 		ui: *ui, thumbnails: *thumbnails, fix4k: *fix4k, offline: *offline,
 		intro: *intro, fps: *fps, loading: *loading,
 		d3d9On12: *d3d9On12, uiScale150: *scale == "1.5", routingQueue: *routingQueue, performance: *performance,
+		fixFullscreenGamma:         *fullscreenGamma,
 		hideManagedModEntry:        *hideManagedModEntry,
 		regionalRouteOptimizations: *regionalRouteOptimizations,
 		routing: nativeRoutingOptions{

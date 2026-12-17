@@ -74,6 +74,11 @@
       "default": true
     },
     {
+      "id": "fix-fullscreen-gamma",
+      "label": "Fix dark fullscreen captures",
+      "default": true
+    },
+    {
       "id": "renderer",
       "label": "Graphics API",
       "default": "d3d9",

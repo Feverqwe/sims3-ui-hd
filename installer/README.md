@@ -10,6 +10,8 @@ Use **Interface scale** to set the size of menus, text and controls. Either scal
 
 Under **Advanced options → Game fixes**, use **Game performance optimizations** to control the combined routing fixes.
 
+**Fix dark fullscreen captures** is enabled by default to correct the brightness of screenshots and recordings in fullscreen mode.
+
 **Graphics API** defaults to Direct3D 9. Choose **Direct3D 12 (D3D9On12)** to use the experimental Windows translation layer or choose **Vulkan (DXVK)** to download the latest stable DXVK release from GitHub. DXVK requires a compatible [Vulkan driver](https://github.com/doitsujin/dxvk/wiki/Driver-support). Move any manually installed `d3d9.dll` out of `Game/Bin` before selecting Direct3D 12 or DXVK. Setup removes its own DXVK DLL when you switch APIs or use **Remove mod**.
 
 ## Configure or remove the mod

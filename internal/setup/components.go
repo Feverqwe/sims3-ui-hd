@@ -17,21 +17,22 @@ const (
 )
 
 type components struct {
-	UI          bool   `json:"ui"`
-	UIScale     string `json:"ui-scale,omitempty"`
-	Thumbnails  bool   `json:"thumbnails"`
-	Fix4K       bool   `json:"fix-4k"`
-	Performance bool   `json:"fix-performance"`
-	D3D9On12    bool   `json:"d3d9on12"`
-	DXVK        bool   `json:"dxvk,omitempty"`
-	NoStore     bool   `json:"no-store"`
-	Offline     bool   `json:"offline"`
-	Intro       bool   `json:"skip-intro"`
-	FPS         bool   `json:"frame-cap"`
-	Loading     bool   `json:"random-loading"`
+	UI              bool   `json:"ui"`
+	UIScale         string `json:"ui-scale,omitempty"`
+	Thumbnails      bool   `json:"thumbnails"`
+	Fix4K           bool   `json:"fix-4k"`
+	FullscreenGamma bool   `json:"fix-fullscreen-gamma"`
+	Performance     bool   `json:"fix-performance"`
+	D3D9On12        bool   `json:"d3d9on12"`
+	DXVK            bool   `json:"dxvk,omitempty"`
+	NoStore         bool   `json:"no-store"`
+	Offline         bool   `json:"offline"`
+	Intro           bool   `json:"skip-intro"`
+	FPS             bool   `json:"frame-cap"`
+	Loading         bool   `json:"random-loading"`
 }
 
-var defaultComponents = components{UI: true, Thumbnails: true, Fix4K: true, Performance: true, Intro: true, FPS: true, Loading: true}
+var defaultComponents = components{UI: true, Thumbnails: true, Fix4K: true, FullscreenGamma: true, Performance: true, Intro: true, FPS: true, Loading: true}
 
 func (c *components) UnmarshalJSON(data []byte) error {
 	type options components
@@ -41,6 +42,7 @@ func (c *components) UnmarshalJSON(data []byte) error {
 	}
 	// Older installers applied the performance fixes without a separate setting.
 	decoded.Performance = defaultComponents.Performance
+	decoded.FullscreenGamma = defaultComponents.FullscreenGamma
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return err
 	}
@@ -58,6 +60,7 @@ func (c *components) flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.UIScale, "ui-scale", c.UIScale, "interface scale (1.5 or 2)")
 	flags.BoolVar(&c.Thumbnails, "thumbnails", c.Thumbnails, "double thumbnails")
 	flags.BoolVar(&c.Fix4K, "fix-4k", c.Fix4K, "fix PNG decoding leaks and reject incomplete Store thumbnails")
+	flags.BoolVar(&c.FullscreenGamma, "fix-fullscreen-gamma", c.FullscreenGamma, "correct gamma in fullscreen captures")
 	flags.BoolVar(&c.Performance, "fix-performance", c.Performance, "apply the combined native performance fixes")
 	flags.BoolVar(&c.D3D9On12, "d3d9on12", c.D3D9On12, "use the Windows Direct3D 9 on Direct3D 12 runtime")
 	flags.BoolVar(&c.DXVK, "dxvk", c.DXVK, "install the latest stable DXVK release")
@@ -93,7 +96,7 @@ func (c components) nativeArgs() []string {
 	value := strconv.FormatBool
 	return []string{"-ui=" + value(c.UI), "-ui-scale=" + c.interfaceScale(), "-thumbnails=" + value(c.Thumbnails), "-fix-4k=" + value(c.Fix4K), "-offline=" + value(c.Offline),
 		"-skip-intro=" + value(c.Intro), "-frame-cap=" + value(c.FPS), "-random-loading=" + value(c.Loading),
-		"-d3d9on12=" + value(c.D3D9On12), "-fix-performance=" + value(c.Performance)}
+		"-d3d9on12=" + value(c.D3D9On12), "-fix-performance=" + value(c.Performance), "-fix-fullscreen-gamma=" + value(c.FullscreenGamma)}
 }
 
 type setupSettings struct {
