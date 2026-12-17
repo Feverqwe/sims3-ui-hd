@@ -61,12 +61,10 @@ admission_gate:
     test eax, eax
     jz original_gate
     mov eax, [eax+0x50]
-    cmp eax, 0x08010000
-    je check_scope
-    cmp eax, 0x20010000
-    je check_scope
-    cmp eax, 0x0001001f
-    jne original_gate
+    // Keep the original entry offsets while extending the mode checks.
+    .byte 0xe9
+    .long check_local_modes - . - 4
+    .fill 16, 1, 0x90
 check_scope:
     push ecx
     push edx
@@ -284,3 +282,23 @@ fallback_name: .asciz "SplitFallbackScope"
 matches_name: .asciz "PrimaryScopeMatches"
 configure_name: .asciz "ConfigureCombinedLocalRouting"
 retry_name: .asciz "ScopedQueueRetry"
+
+check_local_modes:
+    cmp eax, 0x08010000
+    je check_scope
+    cmp eax, 0x20010000
+    je check_scope
+    cmp eax, 0x0001001f
+    je check_scope
+    cmp eax, 0x22010000
+    je check_extended_readiness
+    cmp eax, 0x0201001f
+    jne original_gate
+check_extended_readiness:
+    cmp dword ptr [0x12c5000], 2
+    jne original_gate
+    cmp dword ptr [0x12c500c], 0
+    je original_gate
+    cmp dword ptr [0x12c5028], 0
+    je original_gate
+    jmp check_scope

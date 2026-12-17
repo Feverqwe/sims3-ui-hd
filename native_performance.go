@@ -75,6 +75,10 @@ func patchNativePerformance(image []byte, routing nativeRoutingOptions) ([]byte,
 			if err != nil {
 				return nil, err
 			}
+			section.Data, err = patchCandidateFilter(section.Data, section.Address)
+			if err != nil {
+				return nil, err
+			}
 		}
 		var address uint32
 		image, address, _, err = appendPESection(image, section.Data, section.Name, section.Flags)

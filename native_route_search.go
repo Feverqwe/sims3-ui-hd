@@ -3,10 +3,15 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"debug/pe"
+	_ "embed"
 	"encoding/binary"
 	"fmt"
 	"slices"
 )
+
+//go:embed installer/route-candidate-filter.obj
+var routeCandidateFilterObject []byte
 
 // The terrain evaluator keeps the original x87 path on processors without SSE3.
 // The two paths share sampling and preserve the original result and stack layout.
@@ -184,5 +189,35 @@ func patchEmptySurfaceList(code []byte, address uint32) ([]byte, error) {
 	} {
 		binary.LittleEndian.PutUint32(code[stub+branch.at:], branch.target-address-stub-branch.at-4)
 	}
+	return code, nil
+}
+
+func patchCandidateFilter(code []byte, address uint32) ([]byte, error) {
+	const entry, body, sectionLimit = 0x59, 0x740, 0x1000
+	if address != 0x12bf000 || len(code) > body || len(code) < entry+5 ||
+		string(code[entry:entry+5]) != "\xe9\x22\x03\x00\x00" {
+		return nil, fmt.Errorf("unexpected Steam candidate filter entry")
+	}
+	obj, err := pe.NewFile(bytes.NewReader(routeCandidateFilterObject))
+	if err != nil {
+		return nil, err
+	}
+	defer obj.Close()
+	text := obj.Section(".text")
+	if obj.Machine != pe.IMAGE_FILE_MACHINE_I386 || obj.OptionalHeader != nil || text == nil || len(text.Relocs) != 0 {
+		return nil, fmt.Errorf("expected a fixed-address i386 candidate filter")
+	}
+	filter, err := text.Data()
+	if err != nil {
+		return nil, err
+	}
+	if len(filter) == 0 || body+len(filter) > sectionLimit {
+		return nil, fmt.Errorf("unexpected candidate filter size: %d", len(filter))
+	}
+	previousSize := len(code)
+	code = slices.Grow(code, body+len(filter)-previousSize)[:body+len(filter)]
+	clear(code[previousSize:body])
+	copy(code[body:], filter)
+	binary.LittleEndian.PutUint32(code[entry+1:], body-entry-5)
 	return code, nil
 }

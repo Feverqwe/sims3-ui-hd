@@ -35,8 +35,13 @@ static const Scope *CurrentPlanner(void)
 
 EXPORT int PrimaryScopeMatches(uint32_t localFlags)
 {
-    return active && active->kind==REGION && active->admitted!=0 &&
-        localFlags==((uint32_t)active->admitted | 0x00010000u);
+    if (!active || active->kind!=REGION || !active->admitted)
+        return 0;
+    uint32_t expected=(uint32_t)active->admitted | 0x00010000u;
+    // These local modes retain the extra candidate filter in the search context.
+    return localFlags==expected ||
+        (localFlags==0x22010000u && expected==0x20010000u) ||
+        (localFlags==0x0201001fu && expected==0x0001001fu);
 }
 
 #define REGION_ARGS void *self, void *unused, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, \
