@@ -252,5 +252,5 @@ func appendRegionalRoutingProfile(data []byte) ([]byte, error) {
 		}
 		binary.LittleEndian.PutUint32(data[slot+uint32(i)*4:], address)
 	}
-	return data, nil
+	return appendWorldReplayProfile(data)
 }
