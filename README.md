@@ -20,6 +20,7 @@ A larger, sharper interface for The Sims 3 at 1080p and higher, with fixes for h
 | **Skip intro movies** | Skips the opening videos and keeps the regular loading screen. |
 | **120 FPS cap** | Limits the game to 120 frames per second. |
 | **Random loading screen and tips** | Varies the loading theme and tips at startup. |
+| **Fullscreen capture fix** | Corrects the brightness of screenshots and recordings taken in fullscreen mode. |
 | **Graphics API** | Choose Direct3D 9 (default), experimental Direct3D 12 via D3D9On12, or Vulkan via DXVK. |
 
 ### Routing improvements
@@ -35,12 +36,12 @@ Setup enables the optimizations by default. You can toggle them under **Advanced
 ## Install
 
 1. Download `Sims3UIHD-Setup.exe` and close the game and launcher.
-2. Open Setup and confirm the detected Steam installation. Under **Advanced options**, choose ×1.5 for 1920×1080 or higher, or ×2 for 2560×1440 or higher. The interface and thumbnail upgrades can be enabled independently.
+2. Open Setup and confirm the detected Steam installation. Use **Advanced options** to choose an interface scale and review the components.
 3. Select **Install**, then start the game through Steam.
 
-Generating missing HD textures requires an internet connection for the initial downloads and a CUDA-capable NVIDIA GPU. With a complete texture cache, Setup can install offline unless you select DXVK, which checks GitHub for the latest stable release.
+Setup needs a CUDA-capable NVIDIA GPU to generate missing HD textures and an internet connection for the initial downloads. With a complete texture cache, you can install offline using Direct3D 9 or Direct3D 12. Installing DXVK requires internet access.
 
-Reopen Setup and choose **Configure** to change components. Use **More actions → Remove mod** to restore the original game files and keep the texture cache and other mods. See the [Setup guide](installer/README.md) for cache import, configuration and removal.
+Reopen Setup and choose **Configure** to change components, then select **Apply changes**. Use **More actions → Remove mod** to restore the original game files and keep the texture cache and other mods. See the [Setup guide](installer/README.md) for cache import, configuration and removal.
 
 ## Development
 

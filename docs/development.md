@@ -6,20 +6,9 @@ Build the portable Windows installer or rebuild individual components against a 
 
 Use the Go version in [go.mod](../go.mod) or later, CMake 3.21 or later, and the 64-bit Qt MinGW kit used by [CI](../installer/ci-qt.ps1). Put the Qt `bin` directory and its matching MinGW tools on PATH. Set `QT_ROOT_DIR` to the Qt kit directory.
 
-```powershell
-New-Item -ItemType Directory -Force work/scratch | Out-Null
-$env:GOOS = 'windows'
-$env:GOARCH = 'amd64'
-$env:CGO_ENABLED = '0'
-go build -trimpath -o work/scratch/setup-backend.exe .
-./installer/package.ps1 -Backend work/scratch/setup-backend.exe -QtRoot $env:QT_ROOT_DIR
-```
+### Build the routing library
 
-The build writes `work/Sims3UIHD-Setup.exe` by default. Its sibling `work/Sims3UIHDCache` is the default cache. Use `-Output` to write the EXE elsewhere.
-
-### Bundle the routing library
-
-For the full set of release routing optimizations, build the companion Windows x86 DLL before running `package.ps1`. Run this from the same checkout in WSL with the MinGW-w64 i686 Win32 compiler on PATH.
+For the full release profile, build the companion Windows x86 DLL from the same checkout in WSL with the MinGW-w64 i686 Win32 compiler on PATH.
 
 ```sh
 mkdir -p work/scratch
@@ -29,13 +18,30 @@ GOOS=windows GOARCH=386 CGO_ENABLED=1 CC=i686-w64-mingw32-gcc-win32 \
   -o work/scratch/Sims3UIHDRoute.dll ./cmd/route-water
 ```
 
-Pass `-WaterRouteDLL work/scratch/Sims3UIHDRoute.dll` to `package.ps1`. See the [regional routing library guide](../patches/route-runtime/README.md) when rebuilding the admission library bundled with the backend.
+See the [regional routing library guide](../patches/route-runtime/README.md) to rebuild the admission library embedded in the backend.
+
+### Package Setup
+
+In Windows PowerShell, build and package the backend with the DLL from the previous step.
+
+```powershell
+$env:GOOS = 'windows'
+$env:GOARCH = 'amd64'
+$env:CGO_ENABLED = '0'
+go build -trimpath -o work/scratch/setup-backend.exe .
+./installer/package.ps1 -Backend work/scratch/setup-backend.exe `
+    -WaterRouteDLL work/scratch/Sims3UIHDRoute.dll
+```
+
+The build writes `work/Sims3UIHD-Setup.exe` by default. Its sibling `Sims3UIHDCache` is the default cache. Use `-Output` to write the EXE elsewhere. For a local build with the reduced routing profile, omit `-WaterRouteDLL`.
+
+### Routing diagnostics and standalone builds
 
 For a diagnostic build, append `routewaterdebug` to the DLL build tags to write `route.jsonl` next to the DLL. To log the stock planner, add `-fix-performance -log-native-routes` to `build-native-profile` and place the diagnostic DLL beside the resulting executable. Stock planner records have `engine` set to `stock`.
 
 For standalone world reachability checks, add the `routewaterfrontier` tag when building the DLL for the routing workbench.
 
-For a standalone executable with the full routing profile, pass `-fix-performance -route-runtime` to `build-native-profile` and put the companion routing libraries beside the executable.
+For a standalone executable with the full routing profile, pass `-fix-performance -route-runtime` to `build-native-profile` and place `Sims3UIHDRoute.dll` and the [admission DLL](../patches/route-runtime/README.md#admission-library) beside the executable.
 
 ### Prepare the texture cache tools
 
@@ -43,7 +49,7 @@ Run `./work/scratch/setup-backend.exe setup prepare-inference -cache work/Sims3U
 
 ## Checks
 
-Run the same Go checks as the release workflow.
+Run the Go checks from the repository root. CI runs them on Windows with CGO disabled.
 
 ```sh
 go vet ./...
@@ -61,7 +67,7 @@ New-Item -ItemType Directory -Force work\tools | Out-Null
 go build -o work\tools\sims3-ui-hd.exe .
 ```
 
-Use a new output filename for each Go build command that writes a patched executable or package. Run a subcommand with `-h` to see its options.
+Use a new output filename for each patching command that writes an executable or package. Run a subcommand with `-h` to see its options.
 
 ## 4K executable fix
 
@@ -97,15 +103,16 @@ Use the package paths and priorities from the generated manifest. Pass the same 
 
 ## HD textures
 
-In WSL, use Python 3.12 with CUDA-enabled PyTorch and install the dependencies in [requirements.txt](../ui-hd/requirements.txt). Set `weights` to your [IllustrationJaNai V3detail HAT-L archive](https://github.com/the-database/MangaJaNai/releases/tag/3.0.0).
+In WSL, use a Python 3.12 environment with CUDA-enabled PyTorch and install the dependencies in [requirements.txt](../ui-hd/requirements.txt). Set `weights` to your [IllustrationJaNai V3detail HAT-L archive](https://github.com/the-database/MangaJaNai/releases/tag/3.0.0).
 
 ```sh
 game='/mnt/d/SteamLibrary/steamapps/common/The Sims 3'
 weights='/path/to/IllustrationJaNai_V3detail.zip'
+cache=work/Sims3UIHDCache
 mkdir -p work/builds
 python -m pip install -r ui-hd/requirements.txt
-python ui-hd/resize.py --game "$game" --weights "$weights" --output work/Sims3UIHDCache/standalone/by-resource
-python ui-hd/package.py --game "$game" --textures work/Sims3UIHDCache/standalone/by-resource --output work/builds/TS3-UI-HD-2x.package
+python ui-hd/resize.py --game "$game" --weights "$weights" --output "$cache/standalone/by-resource"
+python ui-hd/package.py --game "$game" --textures "$cache/standalone/by-resource" --output work/builds/TS3-UI-HD-2x.package
 ```
 
 The output contains ×2 PNGs. For a smaller batch, pass the same `--match` resource-name pattern to both commands.

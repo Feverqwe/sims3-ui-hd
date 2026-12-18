@@ -1,6 +1,6 @@
 # Regional routing libraries
 
-Setup bundles the shared routing runtime and embeds the separate Windows x86 admission library. Follow the [Setup build guide](../../docs/development.md#bundle-the-routing-library) to build the shared runtime.
+The full Setup profile uses two Windows x86 libraries. Setup bundles the shared routing runtime and embeds the admission library in the backend. Follow the [Setup build guide](../../docs/development.md#build-the-routing-library) to build the shared runtime.
 
 ## Admission library
 
@@ -29,4 +29,4 @@ clang --target=i686-w64-windows-gnu -c ../route-admission.S -o route-admission.o
 
 ## Update the embedded inputs
 
-After verification, copy the admission DLL into [routeassets](../../internal/setup/routeassets) as `Sims3UIHDAdmission.dll.bin`. Replace [route-admission.obj](../../installer/route-admission.obj) with the verified loader object.
+After verifying both outputs, copy the admission DLL to [routeassets](../../internal/setup/routeassets) as `Sims3UIHDAdmission.dll.bin` and replace the bundled [loader object](../../installer/route-admission.obj). Rebuild the backend and verify the full Setup profile with both routing libraries.

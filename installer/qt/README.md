@@ -8,46 +8,57 @@ for an example. The manifest and backend should come from a trusted package.
 
 ## Product manifest
 
-The manifest needs a `product` display name. Optional `paths` describe
-directory inputs with an `id`, a `label`, and a `browse` title.
-Set `inspectOnChange` on paths that should trigger inspection when changed.
-A `default` may start with an environment variable placeholder such as
-`${LOCALAPPDATA}`. Packaged setup supplies `${SETUP_EXE_DIR}` as the
-directory containing the setup EXE or app bundle. Mark a path `required` to prompt for a
-value if it is empty when the user starts an installation. Use `options` for boolean
-switches, each with an `id`, `label`, and boolean `default`. An optional
-`group` starts a titled group. An optional `requires` names a preceding
-checkbox. Dependent options are disabled when their parent is off.
-To share a manifest across systems, use `platforms` overrides keyed by
-`windows` or `macos` at the top level, on `displayResolution`, or on
-individual paths and options. Use `platform` on a path or option to show
-it only on that system. An option can specify `backendId` to use a different
-name in backend arguments and installed settings while keeping its `id`
-for dependencies.
-An option can specify a `target` to show only for that inspected product
-variant. A checkbox can set `targetLabels` to label the same option
-differently for each variant.
-For a dropdown, provide a `values` array of string `value` and `label`
-pairs and a string `default`. Optionally map base UI language codes such as `en` to
-dropdown values in `localeDefaults`. If `localeDefaultFiles` lists files,
-the localized default requires those files beside the manifest or the setup
-executable. Set `artwork` to an optional image path relative to the
-manifest to show a branded header. The optional `displayResolution`
-object adds a display mode picker with a flag `id`, an optional `label`,
-and a `fallback` in `WIDTHxHEIGHT` format or `auto`. Set `automatic` to offer
-Automatic alongside fixed modes when the backend accepts `auto`. The optional `icon` path sets
-the window icon. Set `completionUrl` and
-`completionAction` to offer a button that opens a URL after successful
-installation or configuration.
-Provide `values` to add fixed resolutions to the host display modes.
-Set `editable` to accept a custom size.
-The optional `sessionLogDirectory` is an absolute path for a separate log
-file per run and can contain environment variables in `${NAME}` form.
-An optional HTTPS `projectUrl` adds a footer link with the label `projectLinkText`.
-With `checkForUpdates` enabled and an HTTPS `projectUrl` set, setup calls
-the backend's `check-update` command in the background. The command prints
-a newer release tag on stdout, or nothing if no update is available. Setup
-offers to open that tag on the project's releases page.
+### Paths and options
+
+Set `product` to the display name. Each entry in `paths` describes a
+directory input with an `id`, a `label` and a `browse` dialog title. Set
+`inspectOnChange` to inspect again when the path changes. A `default` may
+start with an environment variable such as `${LOCALAPPDATA}`. Packaged
+Setup supplies `${SETUP_EXE_DIR}` for the directory containing the setup
+EXE or app bundle. Mark a path `required` to prompt for a value when the
+field is empty.
+
+Each entry in `options` has an `id` and `label`. Use a boolean `default`
+for a checkbox. For a dropdown, provide a string `default` and a `values`
+array with string `value` and `label` pairs. Use `group` to start a titled
+group and `requires` to enable an option only when the named preceding checkbox is
+on. Set `backendId` to override the argument and settings key while keeping
+`id` for dependencies.
+
+For a localized dropdown default, map base language codes such as `en`
+to dropdown values in `localeDefaults`. If you provide
+`localeDefaultFiles`, the localized default applies only when those files
+are available beside the manifest or the setup executable.
+
+### Platforms and product variants
+
+Use `platforms` overrides keyed by `windows` or `macos` at the top level, on
+`displayResolution`, or on individual paths and options. Set `platform` on
+a path or option to show it only on that system. Set `target` on an
+option to show it only for the detected product variant. Use `targetLabels`
+on a checkbox to vary its label by product variant.
+
+### Display resolution
+
+Set `displayResolution` with an argument `id`, an optional `label` and a
+`fallback` in `WIDTHxHEIGHT` format or `auto`. Use `values` to add fixed
+resolutions alongside detected display modes and `editable` to allow a
+custom size. Set `automatic` to offer **Automatic** when the backend
+accepts `auto`.
+
+### Appearance, completion and updates
+
+Use `artwork` and `icon` for the header image and window icon, with paths
+relative to the manifest. Set
+`completionUrl` and `completionAction` to offer a link after a successful
+installation or configuration. Set `sessionLogDirectory` to an absolute
+path for one log per run. It can contain environment variables in
+`${NAME}` form.
+
+An HTTPS `projectUrl` adds a footer link with label `projectLinkText`. With
+`checkForUpdates` enabled, Setup also runs the backend's `check-update`
+command. The command prints a newer release tag on stdout, or leaves stdout
+empty if no update is available. Setup can open the release page for that tag.
 
 ## Backend commands
 
@@ -65,7 +76,8 @@ options for the selected target as `-ID=true` or `-ID=false`. A disabled checkbo
 ## Texture archives
 
 Set `textureArchives` to offer import and export under **More actions**
-and export after successful installation or configuration. Both actions use a file picker and a progress dialog. The backend receives
+and an export button after successful installation, configuration or
+handoff. Both actions use a file picker and a progress dialog. The backend receives
 `import-textures` or `export-textures` with `-cache PATH` when provided
 and `-archive PATH`. For a product using `detectTarget`, import also
 receives the current game path when provided.
@@ -90,7 +102,7 @@ Send one UTF-8 JSON object per line on stdout and diagnostics to stderr.
 | `count` | `value` counts units processed in the current step. An optional positive `total` sets the progress bar and displays both counts. |
 | `overall` | `value` is the number of completed stages out of `total` for the operation. This updates a separate progress bar. |
 | `installed` | An optional `path` identifies the installed launcher. To offer Configure and Remove, enable `reconfigure` and send a nonempty `settings` object. Its `options` and `choices` objects supply checkbox and dropdown values by `backendId` if set, or by `id`. Its `resolution` supplies the display resolution. Optional `text` overrides the message during inspection. |
-| `handoff` | Complete the operation, show the next steps in `text`, and offer to open the local folder at `path`. Offer Export textures if enabled. |
+| `handoff` | Complete the operation, show the next steps in `text`, and offer to open the local folder at `path`. Offer **Export cache** if enabled. |
 | `removed` | Removal succeeded. Returning to the start runs a fresh inspection. |
 | `recovered` | The previous installation was restored. On successful exit, setup runs a fresh inspection. |
 | `textures-transferred` | The archive operation succeeded. |
