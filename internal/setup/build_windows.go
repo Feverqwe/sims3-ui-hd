@@ -258,10 +258,7 @@ func buildExecutable(ctx context.Context, args ...string) error {
 func buildSetupExecutable(ctx context.Context, stock, output string, selected components, waterRoute bool) error {
 	args := []string{"build-native-profile", "-input", stock, "-output", output,
 		"-hide-managed-mod-entry=" + strconv.FormatBool(selected.UI || selected.NoStore),
-		"-water-route=" + strconv.FormatBool(waterRoute),
-		"-local-route-loop=" + strconv.FormatBool(waterRoute),
-		"-regional-route-optimizations=" + strconv.FormatBool(waterRoute),
-		"-route-neighbor-reuse=" + strconv.FormatBool(waterRoute)}
+		"-route-runtime=" + strconv.FormatBool(waterRoute)}
 	return buildExecutable(ctx, append(args, selected.nativeArgs()...)...)
 }
 
@@ -533,20 +530,11 @@ func buildSelectedProfile(ctx context.Context, game, cache, output, stock string
 			return manifest{}, "", err
 		}
 		result.WaterRoute = &artifact{Source: waterRouteName, SHA: dataDigest(waterRoute)}
-		for _, library := range [...]struct {
-			name string
-			data []byte
-		}{
-			{routeAdmissionName, routeAdmissionDLL},
-			{routeGatherName, routeGatherDLL},
-		} {
-			if err := os.WriteFile(filepath.Join(output, library.name), library.data, 0644); err != nil {
-				return manifest{}, "", err
-			}
+		if err := os.WriteFile(filepath.Join(output, routeAdmissionName), routeAdmissionDLL, 0644); err != nil {
+			return manifest{}, "", err
 		}
 		result.RegionalRoute = &regionalRouteArtifacts{
 			Admission: artifact{Source: routeAdmissionName, SHA: dataDigest(routeAdmissionDLL)},
-			Gather:    artifact{Source: routeGatherName, SHA: dataDigest(routeGatherDLL)},
 		}
 	}
 	if selected.DXVK {

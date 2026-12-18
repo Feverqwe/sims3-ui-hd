@@ -7,7 +7,6 @@ import (
 	_ "embed"
 	"encoding/binary"
 	"fmt"
-	"slices"
 )
 
 //go:embed installer/route-candidate-filter.obj
@@ -170,33 +169,17 @@ func patchRouteSearch(image []byte) ([]byte, error) {
 	return image, nil
 }
 
-func patchEmptySurfaceList(code []byte, address uint32) ([]byte, error) {
-	const entry, relay, stub = 0x405, 0x421, 0x700
-	if len(code) != 0x6ce || string(code[entry:relay]) !=
-		"\x52\x50\x89\xf9\xe8\x62\xd5\x55\xff\x84\xc0\x75\x05\xe9\x8f\xfc\xff\xff\xe9\x37\xfe\xff\xff\xe9\xa3\xfc\xff\xff" ||
-		!bytes.Equal(code[relay:relay+5], make([]byte, 5)) {
-		return nil, fmt.Errorf("unexpected surface list check")
-	}
-	// Read end then begin, as the original helper does. A nonempty list
-	// continues through the stock checks with the same pointers and arguments.
-	code = slices.Grow(code, stub+28-len(code))[:stub+28]
-	copy(code[entry:], "\x50\x8b\x4f\x3c\x8b\x47\x38\x39\xc8\x75\x11\x58\x90")
-	code[relay] = 0xe9
-	binary.LittleEndian.PutUint32(code[relay+1:], stub-relay-5)
-	copy(code[stub:], "\x52\xff\x74\x24\x04\x89\xca\xe8\x00\x00\x00\x00\x83\xc4\x04\x84\xc0\x0f\x85\x00\x00\x00\x00\xe9\x00\x00\x00\x00")
-	for _, branch := range [...]struct{ at, target uint32 }{
-		{8, 0x81c97a}, {19, address + 0x417}, {24, address + 0x412},
-	} {
-		binary.LittleEndian.PutUint32(code[stub+branch.at:], branch.target-address-stub-branch.at-4)
-	}
-	return code, nil
-}
-
 func patchCandidateFilter(code []byte, address uint32) ([]byte, error) {
 	const entry, body, sectionLimit = 0x59, 0x740, 0x1000
-	if address != 0x12bf000 || len(code) > body || len(code) < entry+5 ||
+	const listEntry, listRelay, listStub = 0x405, 0x421, 0x700
+	if address != 0x12bf000 || len(code) != 0x6ce ||
 		string(code[entry:entry+5]) != "\xe9\x22\x03\x00\x00" {
 		return nil, fmt.Errorf("unexpected Steam candidate filter entry")
+	}
+	if string(code[listEntry:listRelay]) !=
+		"\x52\x50\x89\xf9\xe8\x62\xd5\x55\xff\x84\xc0\x75\x05\xe9\x8f\xfc\xff\xff\xe9\x37\xfe\xff\xff\xe9\xa3\xfc\xff\xff" ||
+		!bytes.Equal(code[listRelay:listRelay+5], make([]byte, 5)) {
+		return nil, fmt.Errorf("unexpected surface list check")
 	}
 	obj, err := pe.NewFile(bytes.NewReader(routeCandidateFilterObject))
 	if err != nil {
@@ -214,10 +197,20 @@ func patchCandidateFilter(code []byte, address uint32) ([]byte, error) {
 	if len(filter) == 0 || body+len(filter) > sectionLimit {
 		return nil, fmt.Errorf("unexpected candidate filter size: %d", len(filter))
 	}
-	previousSize := len(code)
-	code = slices.Grow(code, body+len(filter)-previousSize)[:body+len(filter)]
-	clear(code[previousSize:body])
-	copy(code[body:], filter)
-	binary.LittleEndian.PutUint32(code[entry+1:], body-entry-5)
-	return code, nil
+	section := make([]byte, body+len(filter))
+	copy(section, code)
+	copy(section[body:], filter)
+	binary.LittleEndian.PutUint32(section[entry+1:], body-entry-5)
+
+	// The stock continuation receives the same arguments for a nonempty list.
+	copy(section[listEntry:], "\x50\x8b\x4f\x3c\x8b\x47\x38\x39\xc8\x75\x11\x58\x90")
+	section[listRelay] = 0xe9
+	binary.LittleEndian.PutUint32(section[listRelay+1:], listStub-listRelay-5)
+	copy(section[listStub:], "\x52\xff\x74\x24\x04\x89\xca\xe8\x00\x00\x00\x00\x83\xc4\x04\x84\xc0\x0f\x85\x00\x00\x00\x00\xe9\x00\x00\x00\x00")
+	for _, branch := range [...]struct{ at, target uint32 }{
+		{8, 0x81c97a}, {19, address + 0x417}, {24, address + 0x412},
+	} {
+		binary.LittleEndian.PutUint32(section[listStub+branch.at:], branch.target-address-listStub-branch.at-4)
+	}
+	return section, nil
 }

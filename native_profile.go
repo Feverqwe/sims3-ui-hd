@@ -74,12 +74,12 @@ type nativeOptions struct {
 	d3d9On12, uiScale150, routingQueue, performance     bool
 	fixFullscreenGamma                                  bool
 	hideManagedModEntry                                 bool
-	regionalRouteOptimizations                          bool
 	routing                                             nativeRoutingOptions
 }
 
 type nativeRoutingOptions struct {
 	waterRoute, focusedRouteFilters, nativeRouteLog, localRouteLoop, neighborReuse bool
+	regionalRouteOptimizations                                                     bool
 }
 
 // These call sites select physical thumbnail dimensions and keep the original
@@ -249,16 +249,8 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 			return nil, err
 		}
 	}
-	if enabled.regionalRouteOptimizations {
-		image, err = appendStairRouteFix(image)
-		if err != nil {
-			return nil, err
-		}
-		image, err = appendDryWalkProfile(image)
-		if err != nil {
-			return nil, err
-		}
-		return appendRegionalRoutingProfile(image)
+	if enabled.routing.regionalRouteOptimizations {
+		return patchRegionalPerformance(image)
 	}
 	return image, nil
 }
@@ -279,6 +271,7 @@ func runBuildNativeProfile(args []string) error {
 	loading := flags.Bool("random-loading", true, "randomize the startup theme and tips")
 	routingQueue := flags.Bool("fix-routing-queue", false, "reduce simulation stalls during route searches")
 	performance := flags.Bool("fix-performance", false, "apply the combined native performance fixes")
+	routeRuntime := flags.Bool("route-runtime", false, "enable the full routing profile with its companion library")
 	waterRoute := flags.Bool("water-route", false, "enable the companion x86 Go water route library")
 	focusedRouteFilters := flags.Bool("test-route-filters", false, "enable the x86 candidate filters for standalone testing")
 	nativeRouteLog := flags.Bool("log-native-routes", false, "record stock planner requests with the diagnostic x86 DLL")
@@ -298,6 +291,12 @@ func runBuildNativeProfile(args []string) error {
 	}
 	if *scale == "1.5" && !*ui {
 		return fmt.Errorf("interface scale 1.5 requires the interface component")
+	}
+	if *routeRuntime {
+		if !*performance || *nativeRouteLog || *focusedRouteFilters {
+			return fmt.Errorf("-route-runtime requires -fix-performance and the standard routing profile")
+		}
+		*waterRoute, *localRouteLoop, *neighborReuse, *regionalRouteOptimizations = true, true, true, true
 	}
 	if *waterRoute && !*performance {
 		return fmt.Errorf("-water-route requires -fix-performance")
@@ -330,12 +329,12 @@ func runBuildNativeProfile(args []string) error {
 		ui: *ui, thumbnails: *thumbnails, fix4k: *fix4k, offline: *offline,
 		intro: *intro, fps: *fps, loading: *loading,
 		d3d9On12: *d3d9On12, uiScale150: *scale == "1.5", routingQueue: *routingQueue, performance: *performance,
-		fixFullscreenGamma:         *fullscreenGamma,
-		hideManagedModEntry:        *hideManagedModEntry,
-		regionalRouteOptimizations: *regionalRouteOptimizations,
+		fixFullscreenGamma:  *fullscreenGamma,
+		hideManagedModEntry: *hideManagedModEntry,
 		routing: nativeRoutingOptions{
 			waterRoute: *waterRoute, focusedRouteFilters: *focusedRouteFilters,
 			nativeRouteLog: *nativeRouteLog, localRouteLoop: *localRouteLoop, neighborReuse: *neighborReuse,
+			regionalRouteOptimizations: *regionalRouteOptimizations,
 		},
 	})
 	if err != nil {

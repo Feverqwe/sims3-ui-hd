@@ -265,7 +265,7 @@ func TestWaterRouteUpgradeDisableAndOwnership(t *testing.T) {
 		write(filepath.Join(build, routeGatherName), contents+" gather")
 		selected.Files.RegionalRoute = &regionalRouteArtifacts{
 			Admission: artifact{Source: routeAdmissionName, SHA: dataDigest([]byte(contents + " admission"))},
-			Gather:    artifact{Source: routeGatherName, SHA: dataDigest([]byte(contents + " gather"))},
+			Gather:    &artifact{Source: routeGatherName, SHA: dataDigest([]byte(contents + " gather"))},
 		}
 		return selected
 	}
@@ -291,7 +291,10 @@ func TestWaterRouteUpgradeDisableAndOwnership(t *testing.T) {
 		}
 		var admission, gather string
 		if routes := desired.Files.RegionalRoute; routes != nil {
-			admission, gather = routes.Admission.SHA, routes.Gather.SHA
+			admission = routes.Admission.SHA
+			if routes.Gather != nil {
+				gather = routes.Gather.SHA
+			}
 		}
 		for name, hash := range map[string]string{routeAdmissionName: admission, routeGatherName: gather} {
 			if err := sameFile(filepath.Join(filepath.Dir(target), name), hash); err != nil {
@@ -314,6 +317,10 @@ func TestWaterRouteUpgradeDisableAndOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	apply(regional("version two"), false)
+	unified := regional("version two")
+	unified.Files.RegionalRoute.Gather = nil
+	apply(unified, false)
+	apply(unified, false)
 	apply(next("version two"), false)
 	apply(next(""), false)
 	apply(regional("version three"), false)

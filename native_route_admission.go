@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"debug/pe"
 	_ "embed"
 	"encoding/binary"
@@ -12,12 +13,6 @@ const stockRouteNeighborGather = 0x66b9c0
 
 //go:embed installer/route-admission.obj
 var routeAdmissionObject []byte
-
-//go:embed installer/route-queue-original.bin
-var stockLocalQueue []byte
-
-//go:embed installer/route-queue-refined.bin
-var refinedLocalQueue []byte
 
 func routeRawOffset(image *pe.File, address uint32, size uint32) (uint32, error) {
 	for _, sec := range image.Sections {
@@ -38,6 +33,31 @@ func verifyRouteBranch(image *pe.File, data []byte, site, target uint32, opcode 
 		return 0, fmt.Errorf("unexpected predecessor at %#08x", site)
 	}
 	return offset, nil
+}
+
+func wideRegionalRouteQueue(image *pe.File, data []byte) ([]byte, error) {
+	const size = 1197
+	offset, err := routeRawOffset(image, 0x12bc000, size)
+	if err != nil {
+		return nil, err
+	}
+	base := data[offset : offset+size]
+	if fmt.Sprintf("%x", sha256.Sum256(base)) != "aaefb503dc0e775bedeac92a0bac83de709aae4d69d95f48a0c441253b1187da" {
+		return nil, fmt.Errorf("unexpected release queue body")
+	}
+	// The admitted local retries use 128 buckets with the same queue operations.
+	// Adjust the bucket ranges and cost scaling before relocating the shared code.
+	queue := bytes.Clone(base)
+	for _, edit := range [...]struct {
+		at   int
+		code string
+	}{
+		{0x47, "\x85\xf6\x90\x74"}, {0x4f, "\x80"}, {0x58, "\x07"}, {0x5b, "\x07"},
+		{0xf4, "\x00\x43"}, {0x111, "\x7f"}, {0x3c0, "\x85\xf6\x90\x74"}, {0x3c8, "\x80"},
+	} {
+		copy(queue[edit.at:], edit.code)
+	}
+	return queue, nil
 }
 
 func resolveRouteAdmission(obj *pe.File, code []byte, codeVA, stateVA uint32) (map[string]uint32, error) {
@@ -99,12 +119,9 @@ func appendRegionalRoutingProfile(data []byte) ([]byte, error) {
 	if data[retry] != 0xeb || data[retry+2] != 0xa1 || binary.LittleEndian.Uint32(data[retry+3:]) != 0x12c5028 {
 		return nil, fmt.Errorf("unexpected release local dispatcher")
 	}
-	stockOffset, err := routeRawOffset(image, 0x12bc000, uint32(len(stockLocalQueue)))
+	wideQueue, err := wideRegionalRouteQueue(image, data)
 	if err != nil {
 		return nil, err
-	}
-	if !bytes.Equal(data[stockOffset:stockOffset+uint32(len(stockLocalQueue))], stockLocalQueue) {
-		return nil, fmt.Errorf("unexpected release queue body")
 	}
 	capacity, err := routeRawOffset(image, 0x61bfd2, 5)
 	if err != nil {
@@ -169,7 +186,7 @@ func appendRegionalRoutingProfile(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, queueVA, queueRaw, err := appendPESection(data, refinedLocalQueue, ".rtq128", 0x60000020)
+	data, queueVA, queueRaw, err := appendPESection(data, wideQueue, ".rtq128", 0x60000020)
 	if err != nil {
 		return nil, err
 	}

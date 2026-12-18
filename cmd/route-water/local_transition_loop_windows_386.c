@@ -981,22 +981,19 @@ static void walk_local_links(local_cell *point, local_direction_vector *directio
 #endif
 
 static inline void gather_local_neighbors(local_parent_record *parent,
-    local_searcher *searcher, local_frame *frame,
+    local_searcher *searcher, local_neighbor_vector *neighbors,
+    local_direction_vector *directions, local_cell_vector *points,
     const local_candidate_cache *cache, neighbor_capture *capture)
 {
     (void)cache;
     (void)capture;
-    local_neighbor_vector *neighbors = &frame->neighbors;
 #if defined(SIMS3UIHD_LOCAL_PRIOR) || defined(SIMS3UIHD_LOCAL_NATIVE_GATHER)
     // Gathering clears the previous contents before reading or appending candidates.
-    ((local_neighbors_fn)(uintptr_t)0x66b9c0)(parent, searcher, neighbors,
-        &frame->geometry, &frame->temporary_points);
+    ((local_neighbors_fn)(uintptr_t)0x66b9c0)(parent, searcher, neighbors, directions, points);
 #else
     if (parent->cell_data || parent->kind) {
         static const uint8_t sides[][4] = {{0, 1, 2, 3}, {1, 3, 0, 2}, {2, 3, 0, 1}, {0, 2, 1, 3}};
         static const uint8_t walks[][4] = {{2, 3, 0, 1}, {1, 0, 3, 2}};
-        local_direction_vector *directions = &frame->geometry;
-        local_cell_vector *points = &frame->temporary_points;
         local_cell point = {0};
         for (uint32_t direction = 0; direction < 4; ++direction) {
             directions->end = directions->begin;
@@ -1035,6 +1032,18 @@ static inline void gather_local_neighbors(local_parent_record *parent,
         }
     }
 #endif
+}
+
+LOCAL_EXPORT void LOCAL_THISCALL RouteStandGatherFull(local_parent_record *parent,
+    local_searcher *searcher, local_neighbor_vector *neighbors, local_direction_vector *directions,
+    local_cell_vector *points)
+{
+#if !defined(SIMS3UIHD_LOCAL_PRIOR) && !defined(SIMS3UIHD_LOCAL_NATIVE_GATHER)
+    ((local_clear_fn)(uintptr_t)0x61bce0)(neighbors, neighbors->begin, neighbors->end);
+    neighbors->end = neighbors->begin;
+#endif
+    const local_candidate_cache cache = {0};
+    gather_local_neighbors(parent, searcher, neighbors, directions, points, &cache, NULL);
 }
 
 #ifdef LOCAL_HAS_CACHEABLE_GATHER
@@ -1109,7 +1118,7 @@ static void update_local_parent(local_parent_record *parent, void *context,
         if (neighbor_catch_test) {
             indexed = neighbor_catch_test(gather_indexed_neighbors, parent, searcher, frame, cache);
             if (indexed < 0) {
-                gather_local_neighbors(parent, searcher, frame, cache, NULL);
+                gather_local_neighbors(parent, searcher, neighbors, &frame->geometry, &frame->temporary_points, cache, NULL);
                 indexed = 0;
             }
         } else
@@ -1117,7 +1126,7 @@ static void update_local_parent(local_parent_record *parent, void *context,
         indexed = gather_indexed_neighbors(parent, searcher, frame, cache);
     } else
 #endif
-        gather_local_neighbors(parent, searcher, frame, cache, NULL);
+        gather_local_neighbors(parent, searcher, neighbors, &frame->geometry, &frame->temporary_points, cache, NULL);
 #if defined(LOCAL_HAS_CACHEABLE_GATHER) && defined(SIMS3UIHD_LOCAL_NEIGHBOR_ORDER)
     if (observe_neighbor_publication)
         report_neighbor_publication(neighbors, indexed);

@@ -71,10 +71,6 @@ func patchNativePerformance(image []byte, routing nativeRoutingOptions) ([]byte,
 	}
 	for _, section := range patch.Sections {
 		if optimizedSearch && section.Name == ".candflt" {
-			section.Data, err = patchEmptySurfaceList(section.Data, section.Address)
-			if err != nil {
-				return nil, err
-			}
 			section.Data, err = patchCandidateFilter(section.Data, section.Address)
 			if err != nil {
 				return nil, err
@@ -100,6 +96,17 @@ func patchNativePerformance(image []byte, routing nativeRoutingOptions) ([]byte,
 	}
 	if optimizedSearch {
 		return patchRouteSearch(image)
+	}
+	return image, nil
+}
+
+func patchRegionalPerformance(image []byte) ([]byte, error) {
+	var err error
+	for _, patch := range [...]func([]byte) ([]byte, error){appendStairRouteFix, appendDryWalkProfile, appendRegionalRoutingProfile} {
+		image, err = patch(image)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return image, nil
 }

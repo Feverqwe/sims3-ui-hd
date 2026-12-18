@@ -249,28 +249,39 @@ queue_pop:
 
 # The collector is optional. Its slot starts at the original call target.
 load_gather:
-    push 0xa00
-    push 0
-    .byte 0x68
-    .long gather_dll_name
-    call edi
+    mov ecx, offset route_runtime_name
+    call resolve_gather
+    test eax, eax
+    jnz publish_gather
+    mov ecx, offset legacy_gather_dll_name
+    call resolve_gather
     test eax, eax
     jz gather_done
+publish_gather:
+    xchg [admission_state+gather_target], eax
+gather_done:
+    ret
+
+resolve_gather:
+    push 0xa00
+    push 0
+    push ecx
+    call edi
+    test eax, eax
+    jz gather_unavailable
     .byte 0x68
     .long gather_name
     push eax
     call dword ptr [get_proc_address]
-    test eax, eax
-    jz gather_done
-    xchg [admission_state+gather_target], eax
-gather_done:
+gather_unavailable:
     ret
 
 .globl gather_neighbors
 gather_neighbors:
     jmp dword ptr [admission_state+gather_target]
 
-gather_dll_name: .short 'S','i','m','s','3','U','I','H','D','R','o','u','t','e','G','a','t','h','e','r','N','a','t','i','v','e','.','d','l','l',0
+route_runtime_name: .short 'S','i','m','s','3','U','I','H','D','R','o','u','t','e','.','d','l','l',0
+legacy_gather_dll_name: .short 'S','i','m','s','3','U','I','H','D','R','o','u','t','e','G','a','t','h','e','r','N','a','t','i','v','e','.','d','l','l',0
 gather_name: .asciz "RouteStandGatherFull"
 kernel_name: .asciz "kernel32.dll"
 load_name: .asciz "LoadLibraryExW"

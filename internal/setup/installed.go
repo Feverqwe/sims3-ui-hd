@@ -101,8 +101,8 @@ func loadInstallation(game, profile, stockExe string) (installation, string, err
 		return installation{}, "", errors.New("the saved water route library record is invalid")
 	}
 	if routing := state.Files.RegionalRoute; routing != nil &&
-		(state.Files.WaterRoute == nil || !validHash(routing.Admission.SHA) || !validHash(routing.Gather.SHA) ||
-			routing.Admission.Original != "" || routing.Gather.Original != "") {
+		(state.Files.WaterRoute == nil || !validHash(routing.Admission.SHA) || routing.Admission.Original != "" ||
+			routing.Gather != nil && (!validHash(routing.Gather.SHA) || routing.Gather.Original != "")) {
 		return installation{}, "", errors.New("the saved regional routing library record is invalid")
 	}
 	if _, err := installFiles(state.Files); err != nil {
@@ -334,10 +334,10 @@ func reconcile(game, profile, build, priorHash string, prior, next installation,
 		if next.Files.WaterRoute != nil {
 			next.Files.WaterRoute = &artifact{SHA: next.Files.WaterRoute.SHA}
 		}
-		if next.Files.RegionalRoute != nil {
-			next.Files.RegionalRoute = &regionalRouteArtifacts{
-				Admission: artifact{SHA: next.Files.RegionalRoute.Admission.SHA},
-				Gather:    artifact{SHA: next.Files.RegionalRoute.Gather.SHA},
+		if routing := next.Files.RegionalRoute; routing != nil {
+			next.Files.RegionalRoute = &regionalRouteArtifacts{Admission: artifact{SHA: routing.Admission.SHA}}
+			if routing.Gather != nil {
+				next.Files.RegionalRoute.Gather = &artifact{SHA: routing.Gather.SHA}
 			}
 		}
 		data, err := json.Marshal(next)

@@ -205,7 +205,7 @@ static __attribute__((noinline)) int gather_indexed_neighbors(local_parent_recor
 #endif
         uint16_t before_status, after_status;
         __asm__ volatile ("fnstsw %0" : "=m"(before_status));
-        gather_local_neighbors(parent, searcher, frame, cache, &capture);
+        gather_local_neighbors(parent, searcher, &frame->neighbors, &frame->geometry, &frame->temporary_points, cache, &capture);
         __asm__ volatile ("fnstsw %0" : "=m"(after_status));
         close_neighbor_observation();
         if (begin_neighbor_phase(&registration)) {
@@ -214,7 +214,7 @@ static __attribute__((noinline)) int gather_indexed_neighbors(local_parent_recor
             release_neighbor_phase(&registration);
         }
     } else {
-        gather_local_neighbors(parent, searcher, frame, cache, NULL);
+        gather_local_neighbors(parent, searcher, &frame->neighbors, &frame->geometry, &frame->temporary_points, cache, NULL);
     }
     unregister_neighbor_cleanup(&registration);
     return 0;

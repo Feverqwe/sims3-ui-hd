@@ -15,12 +15,9 @@ const routeGatherName = "Sims3UIHDRouteGatherNative.dll"
 //go:embed routeassets/Sims3UIHDAdmission.dll.bin
 var routeAdmissionDLL []byte
 
-//go:embed routeassets/Sims3UIHDRouteGatherNative.dll.bin
-var routeGatherDLL []byte
-
 type regionalRouteArtifacts struct {
-	Admission artifact `json:"admission"`
-	Gather    artifact `json:"gather"`
+	Admission artifact  `json:"admission"`
+	Gather    *artifact `json:"gather,omitempty"`
 }
 
 func planRoutingLibraries(game, build string, old, next manifest) ([]transfer, error) {
@@ -30,10 +27,10 @@ func planRoutingLibraries(game, build string, old, next manifest) ([]transfer, e
 	}
 	var oldAdmission, oldGather, nextAdmission, nextGather *artifact
 	if old.RegionalRoute != nil {
-		oldAdmission, oldGather = &old.RegionalRoute.Admission, &old.RegionalRoute.Gather
+		oldAdmission, oldGather = &old.RegionalRoute.Admission, old.RegionalRoute.Gather
 	}
 	if next.RegionalRoute != nil {
-		nextAdmission, nextGather = &next.RegionalRoute.Admission, &next.RegionalRoute.Gather
+		nextAdmission, nextGather = &next.RegionalRoute.Admission, next.RegionalRoute.Gather
 	}
 	for _, library := range [...]struct {
 		name      string
