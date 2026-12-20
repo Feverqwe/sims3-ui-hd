@@ -786,6 +786,10 @@ typedef struct {
 typedef struct {
     uint32_t epoch;
     local_candidate_cache_entry *entries;
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+    unsigned *prefill_state;
+    uint32_t clear_state;
+#endif
 } local_candidate_cache;
 
 #if defined(SIMS3UIHD_LOCAL_OWN_APPEND) && !defined(SIMS3UIHD_LOCAL_NATIVE_LOOKUP)
@@ -807,6 +811,16 @@ static void push_local_cell(local_cell_vector *points, const local_cell *point)
 }
 
 #ifndef SIMS3UIHD_LOCAL_NATIVE_LOOKUP
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+static inline int candidate_cache_current(const local_candidate_cache *cache)
+{
+    return cache->epoch && cache->epoch == local_candidate_epoch
+        && cache->clear_state < candidate_clear_last_generation
+        && cache->clear_state == candidate_clear_state
+        && *(const volatile uint32_t *)(uintptr_t)neighbor_candidate_scopes_ready == 1;
+}
+#endif
+
 static inline local_candidate *find_local_candidate_key(local_searcher *searcher,
     uint32_t position, uint32_t identity, const local_candidate_cache *cache)
 {
@@ -1197,8 +1211,14 @@ LOCAL_EXPORT uint64_t LOCAL_CDECL RouteLocalTransitionLoop(local_frame *frame,
     // A nested search has its own epoch, so it can only evict an outer entry.
     if (local_candidate_epoch != UINT32_MAX)
         ++local_candidate_epoch;
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+    unsigned prefill_state = 0;
+#endif
     const local_candidate_cache cache = {
         local_candidate_epoch != UINT32_MAX ? local_candidate_epoch : 0, local_candidate_entries,
+#ifdef LOCAL_HAS_CACHEABLE_GATHER
+        &prefill_state, candidate_clear_state,
+#endif
     };
 #else
     const local_candidate_cache cache = {0};

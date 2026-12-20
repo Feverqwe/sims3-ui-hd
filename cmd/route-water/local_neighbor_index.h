@@ -3,12 +3,18 @@ enum {
     neighbor_max_reads = 48,
     neighbor_max_leaves = 24,
     neighbor_leaf_capacity = 1u << 19,
+    neighbor_key_slots = 1u << 18,
+    neighbor_key_capacity = neighbor_key_slots / 2,
     neighbor_sample_slots = 4096,
     neighbor_sample_min_repeats = 32,
 };
 
 typedef struct { uint32_t words[11]; } neighbor_source;
-typedef struct { uint32_t position, identity; } neighbor_leaf;
+typedef struct {
+    uint32_t position, identity;
+    uint32_t epoch;
+    local_candidate *candidate;
+} neighbor_binding;
 typedef struct { neighbor_source source; unsigned search; } neighbor_sample;
 
 typedef struct {
@@ -29,10 +35,15 @@ struct neighbor_capture {
 
 static struct {
     neighbor_slot slots[neighbor_slot_count];
-    neighbor_leaf leaves[neighbor_leaf_capacity];
+    uint32_t leaves[neighbor_leaf_capacity];
+    uint32_t key_slots[neighbor_key_slots];
+    neighbor_binding bindings[neighbor_key_capacity + 1];
 } *neighbor_index;
 static neighbor_sample *neighbor_samples;
-static unsigned neighbor_sources, neighbor_leaf_end;
+static unsigned neighbor_sources, neighbor_leaf_end, neighbor_keys;
+static unsigned neighbor_prefill_attempts, neighbor_prefill_complete, neighbor_prefill_partial;
+static uint64_t neighbor_prefill_ticks;
+static uint32_t neighbor_prefill_work;
 static unsigned neighbor_search, neighbor_samples_seen, neighbor_samples_repeated;
 static int neighbor_sampling;
 
@@ -57,6 +68,17 @@ static __attribute__((noinline)) void allocate_neighbor_index(void)
 
 static void report_neighbor_storage(void)
 {
+    printf("inner_neighbor_prefill attempts=%u complete=%u partial=%u\n",
+        neighbor_prefill_attempts, neighbor_prefill_complete, neighbor_prefill_partial);
+    if (neighbor_prefill_ticks) {
+        LARGE_INTEGER frequency;
+        if (QueryPerformanceFrequency(&frequency))
+            printf("inner_neighbor_prefill_scan work=%u ticks=%llu frequency=%llu\n",
+                neighbor_prefill_work, (unsigned long long)neighbor_prefill_ticks,
+                (unsigned long long)frequency.QuadPart);
+    }
+    printf("inner_candidate_clear state=%u active=%u\n",
+        candidate_clear_state & candidate_clear_last_generation, candidate_clear_depth);
     printf("inner_neighbor_storage samples=%u index=%u\n",
         (unsigned)(sizeof(*neighbor_samples) * neighbor_sample_slots),
         neighbor_index ? (unsigned)sizeof(*neighbor_index) : 0u);
@@ -68,9 +90,38 @@ static void reset_neighbor_index(void)
         memset(neighbor_index->slots, 0, sizeof(neighbor_index->slots));
     if (neighbor_search)
         memset(neighbor_samples, 0, sizeof(*neighbor_samples) * neighbor_sample_slots);
-    neighbor_sources = neighbor_leaf_end = 0;
+    if (neighbor_keys)
+        memset(neighbor_index->key_slots, 0, sizeof(neighbor_index->key_slots));
+    neighbor_sources = neighbor_leaf_end = neighbor_keys = 0;
+    neighbor_prefill_attempts = neighbor_prefill_complete = neighbor_prefill_partial = 0;
+    neighbor_prefill_ticks = neighbor_prefill_work = 0;
     neighbor_search = neighbor_samples_seen = neighbor_samples_repeated = 0;
     neighbor_sampling = 1;
+}
+
+static uint32_t intern_neighbor_binding(uint32_t position, uint32_t identity, unsigned *remaining)
+{
+    const uint32_t mixed = position * UINT32_C(0x9e3779b1) + identity * UINT32_C(0x85ebca6b);
+    unsigned slot = mixed >> (32 - 18);
+    for (;;) {
+        if (remaining && !*remaining)
+            return 0;
+        if (remaining)
+            --*remaining;
+        const uint32_t id = neighbor_index->key_slots[slot];
+        if (!id)
+            break;
+        const neighbor_binding *binding = &neighbor_index->bindings[id];
+        if (binding->position == position && binding->identity == identity)
+            return id;
+        slot = (slot + 1) & (neighbor_key_slots - 1);
+    }
+    if (remaining || neighbor_keys == neighbor_key_capacity)
+        return 0;
+    const uint32_t id = ++neighbor_keys;
+    neighbor_index->bindings[id] = (neighbor_binding){.position = position, .identity = identity};
+    neighbor_index->key_slots[slot] = id;
+    return id;
 }
 
 static neighbor_source neighbor_source_cell(const local_parent_record *parent)
@@ -153,7 +204,8 @@ static void sample_neighbor_source(const local_parent_record *parent, const loca
     ++neighbor_samples_seen;
 }
 
-static inline void record_neighbor_dependency(neighbor_capture *capture,
+static inline __attribute__((always_inline,target("general-regs-only")))
+void record_neighbor_dependency(neighbor_capture *capture,
     const volatile uint32_t *address, uint32_t value)
 {
     if (!capture || capture->invalid)

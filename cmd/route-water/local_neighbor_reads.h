@@ -1,14 +1,19 @@
-static __attribute__((used,noinline)) void LOCAL_CDECL observe_topology_word(
+// The prepared loader gates native reads on the capture thread. Keep this
+// callback free of FP/SIMD instructions and TLS runtime calls.
+static __attribute__((used,noinline,target("general-regs-only"))) void LOCAL_CDECL observe_topology_word(
     unsigned offset, const uint32_t *base, uint32_t value)
 {
-    if (*(const volatile uint8_t *)(uintptr_t)neighbor_observer_enabled)
-        record_neighbor_dependency(neighbor_observation, (const volatile uint32_t *)((uintptr_t)base + offset), value);
+    DWORD thread;
+    __asm__ volatile ("movl %%fs:0x24,%0" : "=r"(thread));
+    if (*(const volatile uint8_t *)(uintptr_t)neighbor_observer_enabled &&
+            *(const volatile DWORD *)(uintptr_t)neighbor_observer_thread == thread)
+        record_neighbor_dependency(neighbor_native_observation, (const volatile uint32_t *)((uintptr_t)base + offset), value);
 }
 
 #define TOPOLOGY_READ(arguments, observer) \
-    "pushfl; pushal; movl %esp,%ebx; andl $-16,%esp; subl $512,%esp; fxsave (%esp);" \
-    "subl $4,%esp;" arguments "call _" observer "; addl $16,%esp;" \
-    "fxrstor (%esp); movl %ebx,%esp; popal; popfl;"
+    "pushfl; pushal; movl %esp,%ebx; andl $-16,%esp; subl $4,%esp;" \
+    arguments "call _" observer ";" \
+    "movl %ebx,%esp; popal; popfl;"
 
 static __attribute__((used)) uintptr_t conversion_parent_resume = 0x66a32d;
 LOCAL_EXPORT __attribute__((naked,noinline)) void conversion_parent_probe(void)

@@ -39,10 +39,63 @@ static void raise_neighbor_unwind(unsigned phase)
 }
 #endif
 
+enum {
+    prefill_pending, prefill_unavailable, prefill_ready,
+    prefill_work_limit = 1u << 18
+};
+
+static __attribute__((noinline)) unsigned prefill_neighbor_bindings(local_searcher *searcher, uint32_t epoch)
+{
+    unsigned remaining = prefill_work_limit;
+    unsigned seeded = 0;
+    if (neighbor_trace)
+        ++neighbor_prefill_attempts;
+    for (unsigned bucket = 0; bucket < sizeof(searcher->candidate_buckets)/sizeof(*searcher->candidate_buckets); ++bucket) {
+        local_candidate *candidate = searcher->candidate_buckets[bucket];
+        while (candidate && candidate != searcher->candidate_end) {
+            if (!remaining)
+                goto unavailable;
+            --remaining;
+            const uint32_t position = candidate->hash_position;
+            const uint32_t identity = candidate->hash_identity;
+            const unsigned id = intern_neighbor_binding(position, identity, &remaining);
+            if (!remaining)
+                goto unavailable;
+            if (id) {
+                if ((position ^ identity) % 10007u != bucket)
+                    goto unavailable;
+                neighbor_binding *binding = &neighbor_index->bindings[id];
+                if (binding->epoch != epoch) {
+                    binding->candidate = candidate;
+                    binding->epoch = epoch;
+                    seeded = 1;
+                }
+            }
+            const uint8_t *link = candidate->hash_next;
+            candidate = link ? (local_candidate *)(link - offsetof(local_candidate, hash_next)) : NULL;
+        }
+    }
+    if (!remaining)
+        goto unavailable;
+    if (neighbor_trace) {
+        neighbor_prefill_work += prefill_work_limit - remaining;
+        ++neighbor_prefill_complete;
+    }
+    return prefill_ready;
+
+unavailable:
+    if (neighbor_trace) {
+        neighbor_prefill_work += prefill_work_limit - remaining;
+        if (seeded)
+            ++neighbor_prefill_partial;
+    }
+    return prefill_unavailable;
+}
+
 static int publish_neighbor_slot(const neighbor_slot *slot, local_searcher *searcher,
     local_frame *frame, const local_candidate_cache *cache)
 {
-    if (!slot->ready)
+    if (!slot->ready || candidate_clear_state >= candidate_clear_last_generation)
         return 0;
 
     local_neighbor_vector *neighbors = &frame->neighbors;
@@ -56,13 +109,41 @@ static int publish_neighbor_slot(const neighbor_slot *slot, local_searcher *sear
             sizeof(*directions->begin)) < slot->directions_capacity)
         return 0;
 
+    int prefilled = 0;
+    if (count && candidate_cache_current(cache) && cache->prefill_state) {
+        if (*cache->prefill_state == prefill_pending) {
+            *cache->prefill_state = prefill_unavailable;
+            LARGE_INTEGER started, ended;
+            DWORD last_error = 0;
+            int measured = 0;
+            if (neighbor_trace) {
+                last_error = GetLastError();
+                measured = QueryPerformanceCounter(&started);
+            }
+            *cache->prefill_state = prefill_neighbor_bindings(searcher, cache->epoch);
+            if (neighbor_trace) {
+                if (measured && QueryPerformanceCounter(&ended))
+                    neighbor_prefill_ticks += ended.QuadPart - started.QuadPart;
+                SetLastError(last_error);
+            }
+        }
+        prefilled = *cache->prefill_state == prefill_ready;
+    }
+    const local_candidate_cache uncached = {0};
     local_candidate *staged[neighbor_max_leaves];
     for (unsigned index = 0; index < count; ++index) {
-        const neighbor_leaf key = neighbor_index->leaves[slot->first + index];
-        local_candidate *candidate = find_local_candidate_key(searcher, key.position, key.identity, cache);
-        if (!candidate || candidate->hash_position != key.position || candidate->hash_identity != key.identity ||
+        neighbor_binding *binding = &neighbor_index->bindings[neighbor_index->leaves[slot->first + index]];
+        const int bound = prefilled && binding->epoch == cache->epoch;
+        local_candidate *candidate = bound ? binding->candidate :
+            find_local_candidate_key(searcher, binding->position, binding->identity, &uncached);
+        if (!candidate || candidate->hash_position != binding->position ||
+            candidate->hash_identity != binding->identity ||
             candidate->owner.references - 1u >= UINT32_MAX - count)
             return 0;
+        if (!bound && prefilled) {
+            binding->candidate = candidate;
+            binding->epoch = cache->epoch;
+        }
         staged[index] = candidate;
     }
 
@@ -140,8 +221,12 @@ static void remember_neighbor_group(const local_parent_record *parent, const loc
             slot->attempts = 3;
             return;
         }
-        neighbor_index->leaves[neighbor_leaf_end + index] =
-            (neighbor_leaf){candidate->hash_position, candidate->hash_identity};
+        const uint32_t binding = intern_neighbor_binding(candidate->hash_position, candidate->hash_identity, NULL);
+        if (!binding) {
+            slot->attempts = 3;
+            return;
+        }
+        neighbor_index->leaves[neighbor_leaf_end + index] = binding;
     }
     slot->first = neighbor_leaf_end;
     slot->count = (uint8_t)count;
@@ -198,6 +283,7 @@ static __attribute__((noinline)) int gather_indexed_neighbors(local_parent_recor
         const local_cell *points_capacity = frame->temporary_points.capacity;
         const uint32_t *directions_capacity = frame->geometry.capacity;
         neighbor_observation = &capture;
+        neighbor_native_observation = &capture;
         *(volatile DWORD *)(uintptr_t)neighbor_observer_thread = GetCurrentThreadId();
         *(volatile uint8_t *)(uintptr_t)neighbor_observer_enabled = 1;
 #ifdef SIMS3UIHD_LOCAL_NEIGHBOR_ORDER

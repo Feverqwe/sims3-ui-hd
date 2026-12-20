@@ -4,10 +4,12 @@ enum {
     neighbor_writer_gate = 0x12c5044,
     neighbor_observer_enabled = 0x12c506c,
     neighbor_observer_thread = 0x12c5070,
+    neighbor_candidate_scopes_ready = 0x12c5080,
 };
 
 typedef struct neighbor_capture neighbor_capture;
 static _Thread_local neighbor_capture *neighbor_observation;
+static neighbor_capture *volatile neighbor_native_observation;
 static _Thread_local unsigned neighbor_request_depth;
 static _Thread_local int neighbor_admitted;
 static SRWLOCK neighbor_phase = SRWLOCK_INIT;
@@ -39,8 +41,10 @@ static int check_neighbor_reads(void);
 
 static void close_neighbor_observation(void)
 {
-    if (neighbor_observation)
+    if (neighbor_observation) {
         *(volatile uint8_t *)(uintptr_t)neighbor_observer_enabled = 0;
+        neighbor_native_observation = NULL;
+    }
     neighbor_observation = NULL;
 }
 
@@ -330,4 +334,119 @@ LOCAL_EXPORT __attribute__((naked,noinline)) void RouteNeighborRequestEntry(void
         "call _end_neighbor_request; addl $16,%esp;"
         NEIGHBOR_RESTORE_CONTEXT
         "popl %fs:0; leal 12(%esp),%esp; ret");
+}
+
+enum {
+    candidate_clear_busy = 0x80000000u,
+    candidate_clear_last_generation = 0x7fffffffu,
+};
+
+static volatile uint32_t candidate_clear_state;
+static unsigned candidate_clear_depth;
+
+static void begin_candidate_clear(void)
+{
+    AcquireSRWLockExclusive(&neighbor_phase);
+    uint32_t generation = candidate_clear_state & candidate_clear_last_generation;
+    if (generation != candidate_clear_last_generation)
+        ++generation;
+    candidate_clear_state = generation | candidate_clear_busy;
+    ++candidate_clear_depth;
+    ReleaseSRWLockExclusive(&neighbor_phase);
+}
+
+static void end_candidate_clear(int abandoned)
+{
+    AcquireSRWLockExclusive(&neighbor_phase);
+    if (abandoned)
+        candidate_clear_state = candidate_clear_last_generation | candidate_clear_busy;
+    if (!--candidate_clear_depth)
+        candidate_clear_state &= candidate_clear_last_generation;
+    ReleaseSRWLockExclusive(&neighbor_phase);
+}
+
+static EXCEPTION_DISPOSITION LOCAL_CDECL unwind_candidate_clear(EXCEPTION_RECORD *exception,
+    void *frame, CONTEXT *context, void *dispatcher)
+{
+    (void)context;
+    (void)dispatcher;
+    neighbor_registration *registration = frame;
+    if (registration->entered && (exception->ExceptionFlags & (EXCEPTION_UNWINDING | EXCEPTION_EXIT_UNWIND))) {
+        const DWORD last_error = GetLastError();
+        registration->entered = 0;
+        end_candidate_clear(1);
+        SetLastError(last_error);
+    }
+    return ExceptionContinueSearch;
+}
+
+LOCAL_EXPORT uint32_t LOCAL_CDECL RouteStandCandidateClearState(void)
+{
+    return candidate_clear_state;
+}
+
+typedef void (LOCAL_THISCALL *candidate_clear_fn)(local_searcher *, uint32_t);
+
+static void enter_candidate_clear(neighbor_registration *registration)
+{
+    register_neighbor_cleanup(registration);
+    const DWORD last_error = GetLastError();
+    begin_candidate_clear();
+    registration->entered = 1;
+    SetLastError(last_error);
+}
+
+static void leave_candidate_clear(neighbor_registration *registration)
+{
+    const DWORD last_error = GetLastError();
+    registration->entered = 0;
+    end_candidate_clear(0);
+    unregister_neighbor_cleanup(registration);
+    SetLastError(last_error);
+}
+
+static __attribute__((noinline)) void candidate_clear_through_scope(
+    candidate_clear_fn clear, local_searcher *searcher, uint32_t release)
+{
+    neighbor_registration registration = {.handler = unwind_candidate_clear};
+    enter_candidate_clear(&registration);
+    clear(searcher, release);
+    leave_candidate_clear(&registration);
+}
+
+static __attribute__((used)) uintptr_t candidate_reset_resume = 0x61e325;
+static __attribute__((used)) uintptr_t candidate_pool_resume = 0x635b75;
+
+static __attribute__((naked,noinline)) void LOCAL_THISCALL resume_candidate_reset(
+    local_searcher *searcher, uint32_t release)
+{
+    __asm__ volatile ("pushl %ebx; movl 8(%esp),%ebx; jmp *_candidate_reset_resume");
+}
+
+static __attribute__((naked,noinline)) void LOCAL_THISCALL resume_candidate_pool(void *world, uint32_t recreate)
+{
+    __asm__ volatile ("subl $0x54,%esp; pushl %ebx; pushl %ebp; jmp *_candidate_pool_resume");
+}
+
+LOCAL_EXPORT void LOCAL_THISCALL RouteStandCandidateReset(local_searcher *searcher, uint32_t release)
+{
+    candidate_clear_through_scope(resume_candidate_reset,searcher,release);
+}
+
+LOCAL_EXPORT void LOCAL_THISCALL RouteStandCandidatePool(void *world, uint32_t recreate)
+{
+    neighbor_registration registration = {.handler = unwind_candidate_clear};
+    enter_candidate_clear(&registration);
+    resume_candidate_pool(world,recreate);
+    leave_candidate_clear(&registration);
+}
+
+LOCAL_EXPORT void *LOCAL_THISCALL RouteStandCandidateDelete(local_searcher *searcher, uint32_t release)
+{
+    typedef void *(LOCAL_THISCALL *candidate_delete_fn)(local_searcher *, uint32_t);
+    neighbor_registration registration = {.handler = unwind_candidate_clear};
+    enter_candidate_clear(&registration);
+    void *result = ((candidate_delete_fn)(uintptr_t)0x61eb20)(searcher,release);
+    leave_candidate_clear(&registration);
+    return result;
 }

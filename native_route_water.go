@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"debug/pe"
 	_ "embed"
 	"encoding/binary"
 	"encoding/hex"
@@ -135,9 +136,21 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 			"\x8b\x47\x18\x8b\x48\x14"})
 	}
 
+	var searcherVtable uint32
 	if routing.neighborReuse {
+		parsed, err := pe.NewFile(bytes.NewReader(image))
+		if err != nil {
+			return nil, err
+		}
+		searcherVtable, err = routeRawOffset(parsed, 0xfea5c0, 4)
+		if err != nil || uint64(searcherVtable)+4 > uint64(len(image)) ||
+			binary.LittleEndian.Uint32(image[searcherVtable:]) != 0x61eb20 {
+			return nil, fmt.Errorf("unexpected Steam candidate searcher destructor")
+		}
 		transfers = append(transfers, routeTransfer{0x82c7ad, 0x81b2a0, routeWaterLoaderAddress + 0x7b0, 0xe8})
 		entries = append(entries,
+			routeEntry{0x61e320, routeWaterLoaderAddress + 0xf00, "\x53\x8b\x5c\x24\x08"},
+			routeEntry{0x635b70, routeWaterLoaderAddress + 0xf48, "\x83\xec\x54\x53\x55"},
 			routeEntry{0x82b810, routeWaterLoaderAddress + 0x7d0, "\x55\x8b\xe9\x80\xbd\x74\x09\x00\x00\x00"},
 			routeEntry{0x62d530, routeWaterLoaderAddress + 0x780, "\x83\xec\x08\x53\x55"},
 			routeEntry{0x62c1c0, routeWaterLoaderAddress + 0x797, "\x8b\x54\x24\x0c\x53"},
@@ -169,7 +182,7 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 	}
 
 	loader := routeNeighborLoader
-	stateSize := 0x74
+	stateSize := 0x84
 	if !routing.neighborReuse {
 		loaderCode := routeWaterLoader
 		stateSize = 44
@@ -197,6 +210,9 @@ func patchNativeRouteWater(image []byte, routing nativeRoutingOptions) ([]byte, 
 	for _, transfer := range transfers {
 		offset := transfer.site - imageBase
 		binary.LittleEndian.PutUint32(image[offset+1:], uint32(transfer.replacement-transfer.site-5))
+	}
+	if routing.neighborReuse {
+		binary.LittleEndian.PutUint32(image[searcherVtable:], routeWaterLoaderAddress+0xf90)
 	}
 	for _, entry := range entries {
 		offset := entry.site - imageBase

@@ -192,6 +192,26 @@ direction_third_name:
 direction_fourth_name:
     .asciz "direction_fourth_probe"
 
+resolve_candidate_scopes:
+    resolve_route candidate_reset_name, cached_candidate_reset
+    test eax, eax
+    jz 1f
+    resolve_route candidate_pool_name, cached_candidate_pool
+    test eax, eax
+    jz 1f
+    resolve_route candidate_delete_name, cached_candidate_delete
+    test eax, eax
+    jz 1f
+    mov dword ptr [candidate_scopes_ready], 1
+1:
+    ret
+candidate_reset_name:
+    .asciz "RouteStandCandidateReset"
+candidate_pool_name:
+    .asciz "RouteStandCandidatePool"
+candidate_delete_name:
+    .asciz "RouteStandCandidateDelete"
+
 neighbor_read_begin 0xc00, conversion_parent_slot
     mov eax, [edi + 8]
     mov [esi + 8], eax
@@ -241,6 +261,7 @@ resolve_neighbor_entries:
     resolve_route drain_begin_name, cached_drain_begin
     resolve_route drain_end_name, cached_drain_end
     call resolve_neighbor_reads
+    call resolve_candidate_scopes
     ret
 resolve_neighbor_reads:
     resolve_route conversion_parent_name, conversion_parent_slot
@@ -251,3 +272,68 @@ resolve_neighbor_reads:
     resolve_route direction_third_name, direction_third_slot
     resolve_route direction_fourth_name, direction_fourth_slot
     ret
+
+.set cached_candidate_reset, 0x12c5074
+.set cached_candidate_pool, 0x12c5078
+.set cached_candidate_delete, 0x12c507c
+.set candidate_scopes_ready, 0x12c5080
+
+.macro candidate_scope slot, original
+    pushfd
+    push eax
+    push edx
+    call enter_candidate_startup
+    jc 2f
+    pop edx
+    pop eax
+    popfd
+    push dword ptr [esp+4]
+    call \original
+    near_jump leave_candidate_startup
+2:
+    pop edx
+    pop eax
+    cmp dword ptr [loader_state], 2
+    jne 1f
+    cmp dword ptr [candidate_scopes_ready], 1
+    jne 1f
+    popfd
+    jmp dword ptr [\slot]
+1:
+    popfd
+    near_jump \original
+.endm
+
+.org 0xf00, 0x90
+    candidate_scope cached_candidate_reset, candidate_reset_original
+candidate_reset_original:
+    push ebx
+    mov ebx, [esp+8]
+    stock_jump 0x61e325
+
+.org 0xf48, 0x90
+    candidate_scope cached_candidate_pool, candidate_pool_original
+candidate_pool_original:
+    sub esp, 0x54
+    push ebx
+    push ebp
+    stock_jump 0x635b75
+
+.org 0xf90, 0x90
+    candidate_scope cached_candidate_delete, candidate_delete_original
+candidate_delete_original:
+    stock_jump 0x61eb20
+
+enter_candidate_startup:
+    reserve_startup_writer 2f
+    clc
+    ret
+2:
+    stc
+    ret
+
+leave_candidate_startup:
+    pushfd
+    lock dec dword ptr [neighbor_startup_gate]
+    popfd
+    ret 4
