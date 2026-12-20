@@ -58,6 +58,8 @@
 1:
     .byte 0xe9
     .long 0x12d92af - writer_base - (. - world_bootstrap_base) - 4
+    .org 0xe7c, 0x90
+    .long 1 # Supports the prepared world boundary and relay state.
     .org 0xe80, 0x90
     .asciz "ConfigureExecutableWorldReplay"
 .endm
@@ -235,3 +237,93 @@ track_pop 3424
 track_pop 3520
 .byte 0x8b, 0x50, 0x0c, 0x89, 0x55, 0x20, 0xe9, 0xe2, 0x9a, 0x39, 0xff
 world_bootstrap
+
+# The positive replay uses the same loader and world entry. The prepared
+# boundary sees EBP = workspace, EBX = options and the stock frame at ESP.
+.set prepared_thread, 0x12db0e0
+.set prepared_workspace, 0x12db0e4
+.set prepared_dispatch, 0x12db0e8
+
+.org 0xf00, 0x90
+    pushfd
+    push edx
+    mov edx, fs:[0x24]
+    cmp edx, [prepared_thread]
+    jne 1f
+    cmp ebp, [prepared_workspace]
+    jne 1f
+    pop edx
+    pushad
+    mov esi, esp
+    and esp, -16
+    sub esp, 0x360
+    fxsave [esp]
+    lea edi, [esp+0x200]
+    # The original ESI is saved by pushad. Keep the saved frame in EDX.
+    mov edx, esi
+    mov esi, ebp
+    mov ecx, 0x88/4
+    cld
+    rep movsd
+    mov esi, ebx
+    mov ecx, 0xc0/4
+    rep movsd
+    mov esi, edx
+    fnstcw [edi]
+    fnstsw [edi+2]
+    stmxcsr [edi+4]
+    mov eax, [esi+0x48]
+    mov [edi+8], eax
+    mov eax, [esi+0x84]
+    mov [edi+0xc], eax
+    movzx edx, byte ptr [esp+4]
+    lea ecx, [esi+0x24]
+    lea eax, [esp+0x200]
+    push edx
+    push ecx
+    push eax
+    call [prepared_dispatch]
+    add esp, 12
+    fxrstor [esp]
+    mov esp, esi
+    test eax, eax
+    jz 2f
+    mov [esp+0x1c], eax
+    popad
+    popfd
+    .byte 0xe9
+    .long 0x676c0a - writer_base - (. - world_bootstrap_base) - 4
+2:
+    popad
+    jmp 3f
+1:
+    pop edx
+3:
+    popfd
+    movss xmm0, dword ptr [ebx+0x6c]
+    xorps xmm2, xmm2
+    .byte 0xe9
+    .long 0x6763b8 - writer_base - (. - world_bootstrap_base) - 4
+
+# The stock path builder has a fourth arena pop, with ESI = workspace.
+# Record it only during a positive capture.
+.org 0x1000, 0x90
+    pushfd
+    push edx
+    mov edx, fs:[0x24]
+    cmp edx, [prepared_thread]
+    jne 4f
+    cmp esi, [prepared_workspace]
+    jne 4f
+    cmp eax, [frontier]
+    jne 4f
+    mov edx, [eax+0xc]
+    mov [frontier], edx
+    inc dword ptr [frontier+4]
+4:
+    pop edx
+    popfd
+    mov ecx, [eax+0xc]
+    mov [esi+0x20], ecx
+    .byte 0xe9
+    .long 0x6760eb - writer_base - (. - world_bootstrap_base) - 4

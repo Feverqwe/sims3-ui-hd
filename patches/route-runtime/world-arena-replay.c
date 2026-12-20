@@ -2,6 +2,7 @@
 #include "world-replay-startup.h"
 #include "admission-startup-writers.h"
 #include <windows.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <xmmintrin.h>
@@ -152,6 +153,11 @@ static int has_recordable_options(const unsigned char *options)
     return read_word(options) == 0x20 && read_word(options + 0xa0) == 0 && read_word(options + 0x24) == 0;
 }
 
+static int has_prepared_world_options(const unsigned char *options)
+{
+    return read_word(options) == 0x1a0 && read_word(options + 0x24) == 0 && read_word(options + 0xa0) == 0;
+}
+
 static unsigned bind_slabs(const unsigned char *workspace, ReplaySlab *slabs, unsigned limit, const uint32_t *recorded)
 {
     uint32_t sentinel = (uint32_t)(uintptr_t)(workspace + 0x14);
@@ -290,15 +296,15 @@ static int scan_order(const ReplaySlab *slabs, unsigned slab_count, uint32_t add
 }
 
 static CapturedReplay *capture_start(const ReplayScene *scene, const ReplayInput *input,
-                                    uint64_t stamp, unsigned *allocated)
+                                    uint64_t stamp, unsigned *allocated, int prepared)
 {
-    if (!has_recordable_options(scene->options))
+    if (!(prepared ? has_prepared_world_options(scene->options) : has_recordable_options(scene->options)))
         return NULL;
     uint32_t visit_bytes = read_word(scene->workspace + 8);
-    if (!visit_bytes || visit_bytes > (1u << 20) || !read_word(scene->workspace + 0x10))
+    if (!visit_bytes || visit_bytes > (prepared ? (1u << 16) : (1u << 20)) || !read_word(scene->workspace + 0x10))
         return NULL;
     ReplaySlab slabs[MAX_SLABS];
-    unsigned slab_count = bind_slabs(scene->workspace, slabs, MAX_SLABS, NULL);
+    unsigned slab_count = bind_slabs(scene->workspace, slabs, prepared ? 32u : MAX_SLABS, NULL);
     if (!slab_count)
         return NULL;
     unsigned count = slab_count * RECORDS_PER_SLAB;
@@ -374,7 +380,7 @@ static CapturedReplay *begin_record_input(volatile LONG64 *state, uint64_t stamp
     __try {
         /* Scene ownership follows the current router pointer, which can change during replacement. */
         if (owns_scene(scene))
-            capture = capture_start(scene, input, stamp, allocated);
+            capture = capture_start(scene, input, stamp, allocated, 0);
         else if (foreign_owner)
             ++*foreign_owner;
     } __finally {
@@ -465,6 +471,7 @@ typedef struct {
     unsigned size, bytes, next, captures, hits;
     unsigned unavailable, fp_changes, fp_mismatches, option_mismatches, nearest_mismatches;
     unsigned unsupported, foreign_owner, unsupported_fp, stock_recursions;
+    unsigned prepared_captures, prepared_hits, prepared_nested, prepared_generations;
     CachedWorldFailure entries[CACHE_RECORDS];
 } WorldFailureCache;
 
@@ -534,6 +541,10 @@ __declspec(dllexport) unsigned WorldFailureCacheCount(const WorldFailureCache *c
     case 11: return cache->foreign_owner;
     case 12: return cache->unsupported_fp;
     case 13: return cache->stock_recursions;
+    case 14: return cache->prepared_captures;
+    case 15: return cache->prepared_hits;
+    case 16: return cache->prepared_nested;
+    case 17: return cache->prepared_generations;
     default: return 0;
     }
 }
@@ -591,6 +602,11 @@ static void store_failure(WorldFailureCache *cache, CachedWorldFailure *entry)
     ++cache->captures;
 }
 
+__declspec(dllexport) void *WorldFailureCacheSearch(WorldFailureCache *, void *, const void *, const void *,
+    const uint32_t *, const uint32_t *, uint32_t, unsigned char *, uint32_t *);
+
+#include "world-prepared-replay.h"
+
 __declspec(dllexport) void *WorldFailureCacheSearch(WorldFailureCache *cache, void *workspace,
     const void *graph, const void *map, const uint32_t *start, const uint32_t *goal, uint32_t mode,
     unsigned char *options, uint32_t *nearest)
@@ -619,6 +635,8 @@ __declspec(dllexport) void *WorldFailureCacheSearch(WorldFailureCache *cache, vo
         scene.map = map;
         scene.options = options;
         scene.nearest = nearest;
+        if (!(stamp & UINT32_MAX) && use_prepared_world(cache, start, goal, mode, &scene))
+            return run_prepared_world(cache, &scene, stamp, start, goal, mode);
         if (stamp & UINT32_MAX || mode != 3 || !start || !goal || !options || !nearest ||
             !has_recordable_options(options)) {
             ++cache->unsupported;
@@ -693,9 +711,12 @@ static void *__fastcall WorldFailureEntry(void *workspace, void *unused, const v
     WorldFailureCache *cache = entry_cache;
     if (thread_cache == cache && thread_workspace == workspace && _ReturnAddress() == cache->recursive_return) {
         /* The stock probe belongs to this traversal and contributes to its frontier. */
+        note_prepared_nested();
         ++cache->stock_recursions;
         return cache->stock(workspace, NULL, graph, map, start, goal, mode, options, nearest);
     }
+    if (owns_prepared_entry(cache, _ReturnAddress()))
+        return enter_prepared_world(cache, workspace, graph, map, start, goal, mode, options, nearest);
     return WorldFailureCacheSearch(cache,workspace,graph,map,start,goal,mode,options,nearest);
 }
 
@@ -727,6 +748,8 @@ __declspec(dllexport) void ConfigureExecutableWorldReplay(unsigned char *loader,
         return;
     WorldFailureCacheBindStartup(cache, startup, (volatile LONG *)loader);
     StockWorldSearch *dispatch = (StockWorldSearch *)(loader+ADMISSION_WORLD_TARGET-0x12db000u);
+    if (read_word(code + 0xe7c) == 1)
+        bind_prepared_world(cache, (struct PreparedRelay *)(loader + ADMISSION_WORLD_PREPARED_OFFSET));
     *dispatch = WorldFailureCacheBindEntry(cache, recursive_return);
 }
 
