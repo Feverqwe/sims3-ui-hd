@@ -237,6 +237,52 @@ def add_segment_cells(payload, reference, tested):
     payload["sections"].append({"name": ".segcell", "address": address, "flags": 0x60000020, "data": encode(code)})
 
 
+def add_refpack_encoder(payload):
+    # Keep the encoder's original table and match decisions. Mix the same
+    # three bytes at both hash sites, then compare match prefixes in SSE2.
+    for address, before, after in (
+        (0x4ebc4c, "0fb64f018b54245033c08a27c1e1048a470233c1",
+         "0fb7070fb64f026bc96d66c1c00531c88b542450"),
+        (0x4ebef0, "0fb657018b5c24508b6c245433c98a2fc1e20483c7018a4f0133ca",
+         "0fb70f0fb657026bd26d66c1c10531d18b5c24508b6c2454476690"),
+    ):
+        stock, replacement = bytes.fromhex(before), bytes.fromhex(after)
+        if len(stock) != len(replacement) or any(
+            edit["address"] < address + len(stock)
+            and address < edit["address"] + len(base64.b64decode(edit["before"]))
+            for edit in payload["edits"]
+        ):
+            raise ValueError(f"unexpected RefPack encoder hash edit at {address:#x}")
+        payload["edits"].append({"address": address, "before": encode(stock), "after": encode(replacement)})
+
+    section, = (entry for entry in payload["sections"] if entry["name"] == ".refpk")
+    base = section["address"]
+    original = base64.b64decode(section["data"])
+    offset = (len(original) + 15) & ~15
+    code = bytearray.fromhex(
+        "89f929e931c08b5c242883eb0478488b17335500755483c00483eb0c782439d87720"
+        "f30f6f0407f30f6f4c0500660f74c1660fd7d081f2ffff0000753783c010ebdc"
+        "83c30c39d8770e8b140733540500751883c004ebee83c30439d8731b8a14073a"
+        "540500751240ebf00fbcd2c1ea0301d0eb050fbcd201d0e900000000"
+    )
+    if base != 0x12be000 or len(original) != 0x20e or offset + len(code) > 0x1000:
+        raise ValueError("unexpected RefPack encoder helper layout")
+    target = base + offset
+    struct.pack_into("<i", code, len(code) - 4, 0x4ebcd6 - (target + len(code)))
+    section["data"] = encode(original.ljust(offset, b"\0") + code)
+
+    hook = 0x4ebcb8
+    edit, = (entry for entry in payload["edits"]
+             if entry["address"] <= hook < entry["address"] + len(base64.b64decode(entry["before"])))
+    branch = hook - edit["address"]
+    patched = bytearray(base64.b64decode(edit["after"]))
+    if patched[branch:branch + 5] != struct.pack("<Bi", 0xe9, base - hook - 5):
+        raise ValueError("unexpected RefPack encoder entry jump")
+    struct.pack_into("<i", patched, branch + 1, target - hook - 5)
+    edit["after"] = encode(patched)
+    payload["edits"].sort(key=lambda entry: entry["address"])
+
+
 def code_edits(reference, tested):
     base, flags, before, length = reference
     assert (base, flags, len(before), length) == (tested[0], tested[1], len(tested[2]), tested[3])
@@ -278,6 +324,7 @@ def main():
     payload = {"edits": code_edits(reference[".text"], tested[".text"]),
                "sections": sorted(sections, key=lambda section: section["address"])}
     add_segment_cells(payload, reference, tested)
+    add_refpack_encoder(payload)
     with args.output.open("wb") as stream, gzip.GzipFile(filename="", mode="wb", fileobj=stream, mtime=0) as zipped:
         zipped.write((json.dumps(payload, separators=(",", ":")) + "\n").encode("ascii"))
 

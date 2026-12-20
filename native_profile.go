@@ -250,7 +250,17 @@ func buildNativeOptions(stock []byte, enabled nativeOptions) ([]byte, error) {
 		}
 	}
 	if enabled.routing.regionalRouteOptimizations {
-		return patchRegionalPerformance(image)
+		image, err = patchRegionalPerformance(image)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if enabled.performance {
+		image, err = patchCellPlacement(image)
+		if err != nil {
+			return nil, err
+		}
+		return patchCASSort(image)
 	}
 	return image, nil
 }
